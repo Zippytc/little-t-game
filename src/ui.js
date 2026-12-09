@@ -1,0 +1,56 @@
+// =============================================================
+// ui.js - Small helpers shared by all scenes.
+// =============================================================
+
+// Text that floats up and fades away ("+10", "Great job!", "POOF!").
+function floatText(scene, x, y, text, opts = {}) {
+  const { size = 28, color = '#ffffff', rise = 50, hold = 600 } = opts;
+  const t = scene.add.text(x, y, text, {
+    fontFamily: FONT, fontSize: size + 'px', fontStyle: 'bold',
+    color, stroke: '#3a2a1a', strokeThickness: 6, align: 'center',
+  }).setOrigin(0.5).setDepth(3000);
+  // keep it on screen
+  t.x = Phaser.Math.Clamp(t.x, t.width / 2 + 10, GAME_WIDTH - t.width / 2 - 10);
+  scene.tweens.add({
+    targets: t, y: y - rise, alpha: 0, delay: hold, duration: 900,
+    onComplete: () => t.destroy(),
+  });
+  return t;
+}
+
+// A big, rounded, tappable button. Returns its container.
+function makeButton(scene, x, y, label, onTap, opts = {}) {
+  const { w = 300, h = 100, color = 0x4caf50, size = 48 } = opts;
+  const c = scene.add.container(x, y).setDepth(1000);
+  const g = scene.add.graphics();
+  g.fillStyle(0x000000, 0.2); g.fillRoundedRect(-w / 2, -h / 2 + 7, w, h, 28);  // shadow
+  g.fillStyle(color); g.fillRoundedRect(-w / 2, -h / 2, w, h, 28);
+  g.fillStyle(0xffffff, 0.25); g.fillRoundedRect(-w / 2 + 10, -h / 2 + 7, w - 20, h * 0.35, 18); // shine
+  const t = scene.add.text(0, 0, label, {
+    fontFamily: FONT, fontSize: size + 'px', fontStyle: 'bold',
+    color: '#ffffff', stroke: 'rgba(0,0,0,0.3)', strokeThickness: 6,
+  }).setOrigin(0.5);
+  const zone = scene.add.zone(0, 0, w, h).setInteractive({ useHandCursor: true });
+  c.add([g, t, zone]);
+  zone.on('pointerdown', () => {
+    Sound.tap();
+    scene.tweens.add({ targets: c, scale: 0.9, duration: 80, yoyo: true, onComplete: onTap });
+  });
+  return c;
+}
+
+// Sky and lawn used behind the title and win screens.
+function drawMeadow(scene) {
+  const g = scene.add.graphics();
+  g.fillGradientStyle(0x7ccbff, 0x7ccbff, 0xd6f5ff, 0xd6f5ff, 1);
+  g.fillRect(0, 0, GAME_WIDTH, 480);
+  g.fillStyle(0x8bd15f); g.fillRect(0, 480, GAME_WIDTH, GAME_HEIGHT - 480);
+  g.fillStyle(0x7cc653);
+  for (let x = 0; x < GAME_WIDTH; x += 160) g.fillRect(x, 480, 80, GAME_HEIGHT - 480);
+  // fluffy clouds
+  g.fillStyle(0xffffff, 0.9);
+  [[180, 90], [620, 60], [980, 120]].forEach(([x, y]) => {
+    g.fillCircle(x, y, 30); g.fillCircle(x + 35, y - 12, 36); g.fillCircle(x + 75, y, 28);
+  });
+  return g;
+}

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Garden Guardians</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #5aa83c; overflow: hidden; }
+    body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+    #game { width: 100vw; height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+
+  <!-- Phaser 3 game engine (stored in the project, works offline) -->
+  <script src="lib/phaser.min.js"></script>
+
+  <!-- Game code. Order matters: settings first, scenes next, main.js last. -->
+  <script src="src/config.js"></script>
+  <script src="src/levels.js"></script>
+  <script src="src/problems.js"></script>
+  <script src="src/sound.js"></script>
+  <script src="src/speech.js"></script>
+  <script src="src/art.js"></script>
+  <script src="src/ui.js"></script>
+  <script src="src/creature.js"></script>
+  <script src="src/scenes/TitleScene.js"></script>
+  <script src="src/scenes/GameScene.js"></script>
+  <script src="src/scenes/WinScene.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>
