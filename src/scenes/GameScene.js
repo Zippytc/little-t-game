@@ -7,42 +7,76 @@
 //      and its question is shown big at the top).
 //   3. Tap the right number -> a Sprout Slinger launches a veggie,
 //      the creature is knocked out and you earn sunshine coins.
-//   4. Tap a wrong number -> the creature slows down and its sign
-//      counts along with you. Nothing bad happens.
-//   5. Spend coins in the shop (top right) on defender plants.
+//   4. Tap a wrong number -> the creature hops toward the garden.
+//      (Set WRONG.showHints in config.js to show counting dots too.)
+//   5. Spend coins in the shop (above the numbers) on defender plants,
+//      or pick the shovel to dig a plant up.
+//   6. A creature that reaches the garden munches the plants in its
+//      lane, one by one. Eaten Sprout Slingers grow back. If a creature
+//      eats every plant in its lane and walks off the left edge, you lose
+//      (and can try that round again).
+//   7. A game is 5 rounds (see levels.js). The garden and coins carry
+//      over from one round to the next.
 // =============================================================
 
 class GameScene extends Phaser.Scene {
   constructor() { super('Game'); }
 
+  // data.round = which round to start at. When retrying a lost round,
+  // data.coins and data.plants bring back what you had when it began.
   init(data) {
-    this.levelIndex = (data && data.level) || 0;
-    this.level = LEVELS[this.levelIndex];
+    data = data || {};
+    this.roundIndex = Phaser.Math.Clamp(data.round || 0, 0, ROUNDS.length - 1);
+    this.startCoins = data.coins != null ? data.coins : ECONOMY.startCoins;
+    this.startPlants = data.plants || [];
   }
 
   create() {
     // ----- game state -----
-    this.coins = ECONOMY.startCoins;
+    this.coins = this.startCoins;
     this.creatures = [];
+    this.plants = [];          // every plant in the garden, Sprout Slingers included
     this.target = null;        // the creature we're answering
     this.busy = false;         // true while a veggie is in the air
-    this.spawnIndex = 0;       // next creature in the level's list
-    this.nextSpawnAt = this.time.now + 2500;
     this.lastLane = -1;
     this.lastAnswer = null;
-    this.bossAnnounced = false;
     this.finished = false;
-    this.selectedPlant = null; // shop item picked, waiting for a garden spot
-    this.extraPlants = [null, null, null];
+    this.selected = null;      // a plant picked in the shop, 'shovel', or null
     this.stats = { correct: 0, tries: 0, startedAt: this.time.now };
 
     this.drawBackground();
-    this.createPlants();
+    this.createShop();         // before the garden: planting refreshes the shop
+    this.createGarden();
     this.createTopBar();
-    this.createShop();
     this.createNumberPad();
+    this.startPlants.forEach(p => this.addPlant(p.key, p.lane, p.col, true));
+    this.startRound(this.roundIndex);
+  }
+
+  // Set up a round: which problems and which creatures come next.
+  startRound(index) {
+    this.roundIndex = index;
+    this.round = ROUNDS[index];
+    // Remember the garden as it was, in case this round has to be tried again.
+    this.roundStart = {
+      coins: this.coins,
+      plants: this.plants.filter(p => p.key !== 'sproutSlinger').map(p => ({ key: p.key, lane: p.lane, col: p.col })),
+    };
+    this.spawnIndex = 0;       // next creature in the round's list
+    this.bossAnnounced = false;
+    this.nextSpawnAt = this.time.now + 2200;
     this.setPrompt('Get ready!');
-    this.banner(this.level.name);
+    this.banner(this.round.name);
+    Speech.say(this.round.name.replace('\n', '. '));
+  }
+
+  // Everyone in this round has been knocked out.
+  roundComplete() {
+    if (this.roundIndex >= ROUNDS.length - 1) { this.finishLevel(); return; }
+    Sound.fanfare();
+    floatText(this, GAME_WIDTH / 2 + 100, 300, 'Round done!', { size: 48, color: '#fff176', hold: 900 });
+    this.startRound(this.roundIndex + 1);
+    this.nextSpawnAt = this.time.now + 3500; // a moment to enjoy it (and go shopping)
   }
 
   // =============================================================
@@ -51,6 +85,7 @@ class GameScene extends Phaser.Scene {
 
   drawBackground() {
     const g = this.add.graphics();
+    const lawnBottom = LAYOUT.laneTop + LANES * LAYOUT.laneHeight;
     // sky behind the top bar
     g.fillStyle(0x9ad8ff); g.fillRect(0, 0, GAME_WIDTH, LAYOUT.laneTop);
     // lawn lanes with mowed stripes
@@ -62,49 +97,59 @@ class GameScene extends Phaser.Scene {
       }
       g.fillStyle(0x6ab547); g.fillRect(0, top + LAYOUT.laneHeight - 3, GAME_WIDTH, 3);
     }
-    // garden soil on the left
+    // garden soil on the left, with a row line per lane
     const soilW = LAYOUT.fenceX - 20, soilH = LANES * LAYOUT.laneHeight;
     g.fillStyle(0x9c6b3f); g.fillRect(0, LAYOUT.laneTop, soilW, soilH);
     g.fillStyle(0x8a5c34);
-    for (let i = 0; i < 60; i++) {
-      g.fillCircle(Phaser.Math.Between(5, soilW - 5), Phaser.Math.Between(LAYOUT.laneTop + 5, LAYOUT.padTop - 5), Phaser.Math.Between(2, 4));
+    for (let i = 0; i < 90; i++) {
+      g.fillCircle(Phaser.Math.Between(5, soilW - 5), Phaser.Math.Between(LAYOUT.laneTop + 5, lawnBottom - 5), Phaser.Math.Between(2, 4));
+    }
+    for (let lane = 1; lane < LANES; lane++) {
+      g.fillStyle(0x7d5230); g.fillRect(0, LAYOUT.laneTop + lane * LAYOUT.laneHeight - 2, soilW, 4);
     }
     // white picket fence
     const fx = LAYOUT.fenceX - 14;
     g.fillStyle(0xe0d6c0); g.fillRect(fx - 2, LAYOUT.laneTop, 6, soilH);
-    for (let y = LAYOUT.laneTop + 6; y < LAYOUT.padTop - 20; y += 30) {
+    for (let y = LAYOUT.laneTop + 6; y < lawnBottom - 20; y += 30) {
       g.fillStyle(0xffffff); g.fillRoundedRect(fx - 8, y, 18, 24, 8);
       g.lineStyle(2, 0xc9bea5); g.strokeRoundedRect(fx - 8, y, 18, 24, 8);
     }
+    // shop row
+    g.fillStyle(0xe8d3a0); g.fillRect(0, LAYOUT.shopTop, GAME_WIDTH, LAYOUT.padTop - LAYOUT.shopTop);
+    g.fillStyle(0xc9a865); g.fillRect(0, LAYOUT.shopTop, GAME_WIDTH, 5);
     // number pad area
     g.fillStyle(0xf6e3b4); g.fillRect(0, LAYOUT.padTop, GAME_WIDTH, GAME_HEIGHT - LAYOUT.padTop);
     g.fillStyle(0xd9b77a); g.fillRect(0, LAYOUT.padTop, GAME_WIDTH, 5);
   }
 
-  createPlants() {
-    this.slingers = [];
-    this.slots = [];
+  // A Sprout Slinger in every lane, plus tappable garden spots.
+  createGarden() {
+    this.markers = [];
     for (let lane = 0; lane < LANES; lane++) {
-      const y = laneY(lane);
+      this.addPlant('sproutSlinger', lane, 0, false);
+      LAYOUT.gardenCols.forEach((x, col) => {
+        const y = laneY(lane);
 
-      // The Sprout Slinger that launches veggies in this lane.
-      const s = Art.sproutSlinger(this).setPosition(LAYOUT.slingerX, y - 5).setScale(1.2).setDepth(50 + lane);
-      this.tweens.add({ targets: s, scaleY: 1.26, duration: 900 + lane * 120, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-      this.slingers.push(s);
+        // Markers for columns 1-2: a "+" while planting, a brown ring while digging.
+        if (col > 0) {
+          const m = this.add.container(x, y).setDepth(60).setVisible(false);
+          const plus = this.add.container(0, 0);
+          const ring = this.add.graphics();
+          ring.fillStyle(0xffffff, 0.25); ring.fillCircle(0, 0, 36);
+          ring.lineStyle(4, 0xffffff, 0.9); ring.strokeCircle(0, 0, 36);
+          plus.add([ring, this.add.text(0, 0, '+', { fontFamily: FONT, fontSize: '46px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5)]);
+          const dig = this.add.graphics();
+          dig.lineStyle(5, 0xffe082, 1); dig.strokeCircle(0, -6, 48);
+          m.add([plus, dig]);
+          this.tweens.add({ targets: m, scale: 1.12, duration: 450, yoyo: true, repeat: -1 });
+          this.markers.push({ lane, col, container: m, plus, dig });
+        }
 
-      // An empty garden spot for a bought plant (shown while shopping).
-      const slot = this.add.container(LAYOUT.slotX, y).setDepth(40).setVisible(false);
-      const ring = this.add.graphics();
-      ring.fillStyle(0xffffff, 0.25); ring.fillCircle(0, 0, 42);
-      ring.lineStyle(4, 0xffffff, 0.9); ring.strokeCircle(0, 0, 42);
-      const plus = this.add.text(0, 0, '+', { fontFamily: FONT, fontSize: '52px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
-      slot.add([ring, plus]);
-      this.tweens.add({ targets: slot, scale: 1.12, duration: 450, yoyo: true, repeat: -1 });
-      this.slots.push(slot);
-
-      const zone = this.add.zone(LAYOUT.slotX, y, 120, LAYOUT.laneHeight - 10).setInteractive({ useHandCursor: true }).setDepth(41);
-      zone.on('pointerdown', () => this.tryPlant(lane));
+        const zone = this.add.zone(x, y, 96, LAYOUT.laneHeight - 6).setInteractive({ useHandCursor: true }).setDepth(41);
+        zone.on('pointerdown', () => this.tapGarden(lane, col));
+      });
     }
+    this.refreshShop();
   }
 
   createTopBar() {
@@ -115,7 +160,7 @@ class GameScene extends Phaser.Scene {
     }).setOrigin(0, 0.5).setDepth(1000);
 
     // The big question (top middle). Tap it to hear it again.
-    const px = 500, w = 520, h = 80;
+    const px = GAME_WIDTH / 2, w = 600, h = 80;
     const box = this.add.graphics().setDepth(1000);
     box.fillStyle(0xffffff, 0.95); box.fillRoundedRect(px - w / 2, 50 - h / 2, w, h, 22);
     box.lineStyle(5, 0x4fc3f7); box.strokeRoundedRect(px - w / 2, 50 - h / 2, w, h, 22);
@@ -125,7 +170,7 @@ class GameScene extends Phaser.Scene {
     this.add.zone(px, 50, w, h).setInteractive().setDepth(1002).on('pointerdown', () => this.readAloud());
 
     // Speaker button (off by default)
-    if (Speech.supported) this.createSpeakerButton(805, 50);
+    if (Speech.supported) this.createSpeakerButton(px + w / 2 + 55, 50);
   }
 
   createSpeakerButton(x, y) {
@@ -157,57 +202,84 @@ class GameScene extends Phaser.Scene {
     });
   }
 
+  // One card per plant, plus the shovel at the end.
   createShop() {
     this.shopCards = {};
-    Object.keys(PLANT_TYPES).forEach((key, i) => {
-      const x = 938 + i * 132, y = 50, w = 124, h = 88;
-      const c = this.add.container(x, y).setDepth(1000);
+    const keys = [...Object.keys(PLANT_TYPES), 'shovel'];
+    const w = 164, h = 82, gap = 10;
+    const total = keys.length * w + (keys.length - 1) * gap;
+    const startX = (GAME_WIDTH - total) / 2 + w / 2;
+    const y = (LAYOUT.shopTop + LAYOUT.padTop) / 2 + 2;
+
+    keys.forEach((key, i) => {
+      const c = this.add.container(startX + i * (w + gap), y).setDepth(1000);
       const bg = this.add.graphics();
-      const icon = Art[key](this).setScale(0.6).setPosition(-30, -2);
-      const coin = Art.sunCoin(this, 11).setPosition(24, -18);
-      const price = this.add.text(24, 16, String(PLANT_TYPES[key].cost), {
-        fontFamily: FONT, fontSize: '30px', fontStyle: 'bold', color: '#5d4037',
+      const isShovel = key === 'shovel';
+      const icon = (isShovel ? Art.shovel(this) : Art[key](this)).setScale(0.5).setPosition(-56, isShovel ? 0 : -2);
+      const label = this.add.text(30, -17, isShovel ? 'Shovel' : PLANT_TYPES[key].power, {
+        fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#2e7d32',
       }).setOrigin(0.5);
+      const parts = [bg, icon, label];
+      if (isShovel) {
+        parts.push(this.add.text(26, 17, 'Dig up', { fontFamily: FONT, fontSize: '24px', fontStyle: 'bold', color: '#5d4037' }).setOrigin(0.5));
+      } else {
+        parts.push(Art.sunCoin(this, 10).setPosition(4, 18));
+        parts.push(this.add.text(40, 18, String(PLANT_TYPES[key].cost), {
+          fontFamily: FONT, fontSize: '28px', fontStyle: 'bold', color: '#5d4037',
+        }).setOrigin(0.5));
+      }
       const zone = this.add.zone(0, 0, w, h).setInteractive({ useHandCursor: true });
-      c.add([bg, icon, coin, price, zone]);
-      zone.on('pointerdown', () => this.selectPlant(key));
+      parts.push(zone);
+      c.add(parts);
+      zone.on('pointerdown', () => this.selectItem(key));
       this.shopCards[key] = { container: c, bg, w, h };
     });
-    this.refreshShop();
   }
 
-  // Redraw shop cards: greyed out if you can't afford it, gold if picked.
+  // Redraw shop cards (greyed out if you can't afford it, gold if picked)
+  // and show the garden markers that go with the picked item.
   refreshShop() {
+    if (!this.shopCards) return;
     for (const [key, card] of Object.entries(this.shopCards)) {
-      const affordable = this.coins >= PLANT_TYPES[key].cost;
-      const selected = this.selectedPlant === key;
+      const affordable = key === 'shovel' || this.coins >= PLANT_TYPES[key].cost;
+      const selected = this.selected === key;
       const g = card.bg;
       g.clear();
       g.fillStyle(selected ? 0xfff3b0 : 0xffffff, 0.95);
       g.fillRoundedRect(-card.w / 2, -card.h / 2, card.w, card.h, 16);
-      g.lineStyle(selected ? 6 : 3, selected ? 0xffb300 : 0x8bc34a);
+      g.lineStyle(selected ? 6 : 3, selected ? 0xffb300 : (key === 'shovel' ? 0x8d6e63 : 0x8bc34a));
       g.strokeRoundedRect(-card.w / 2, -card.h / 2, card.w, card.h, 16);
       card.container.setAlpha(affordable || selected ? 1 : 0.45);
     }
-    // Empty garden spots only show while you're choosing where to plant.
-    this.slots.forEach((slot, lane) => slot.setVisible(!!this.selectedPlant && !this.extraPlants[lane]));
+    (this.markers || []).forEach(m => {
+      const plant = this.plantAt(m.lane, m.col);
+      const showPlus = !!this.selected && this.selected !== 'shovel' && !plant;
+      const showDig = this.selected === 'shovel' && !!plant;
+      m.plus.setVisible(showPlus);
+      m.dig.setVisible(showDig);
+      m.container.setVisible(showPlus || showDig);
+    });
   }
 
+  // Two rows of number buttons: 0-10 on top, 11-20 below.
   createNumberPad() {
     const colors = [0xff6b6b, 0xff9f43, 0xf9c22e, 0x1dd1a1, 0x2ec4f1, 0x54a0ff, 0x7e57c2, 0xf368e0, 0x00b8a9, 0xee5253, 0x10ac84];
-    const w = 104, h = 92, gap = 10;
-    const total = 11 * w + 10 * gap;
-    const startX = (GAME_WIDTH - total) / 2 + w / 2;
-    const y = LAYOUT.padTop + (GAME_HEIGHT - LAYOUT.padTop) / 2 + 2;
+    const w = 104, h = 68, gap = 10, rowGap = 8;
+    const top = LAYOUT.padTop + 12;
+    const rows = [[], []];
+    for (let n = 0; n <= PAD_MAX; n++) rows[n <= 10 ? 0 : 1].push(n);
 
-    for (let n = 0; n <= 10; n++) {
-      const c = this.add.container(startX + n * (w + gap), y).setDepth(1000);
+    rows.forEach((nums, r) => nums.forEach((n, i) => {
+      const total = nums.length * w + (nums.length - 1) * gap;
+      const x = (GAME_WIDTH - total) / 2 + w / 2 + i * (w + gap);
+      const y = top + h / 2 + r * (h + rowGap);
+      const c = this.add.container(x, y).setDepth(1000);
       const g = this.add.graphics();
       g.fillStyle(0x000000, 0.18); g.fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 22);
-      g.fillStyle(colors[n]); g.fillRoundedRect(-w / 2, -h / 2, w, h, 22);
-      g.fillStyle(0xffffff, 0.25); g.fillRoundedRect(-w / 2 + 8, -h / 2 + 6, w - 16, h * 0.32, 14);
-      const t = this.add.text(0, 2, String(n), {
-        fontFamily: FONT, fontSize: '60px', fontStyle: 'bold', color: '#ffffff', stroke: 'rgba(0,0,0,0.3)', strokeThickness: 6,
+      g.fillStyle(colors[n % colors.length]); g.fillRoundedRect(-w / 2, -h / 2, w, h, 20);
+      g.fillStyle(0xffffff, 0.25); g.fillRoundedRect(-w / 2 + 8, -h / 2 + 5, w - 16, h * 0.32, 12);
+      const t = this.add.text(0, 1, String(n), {
+        fontFamily: FONT, fontSize: '48px', fontStyle: 'bold', color: '#ffffff', stroke: 'rgba(0,0,0,0.3)', strokeThickness: 6,
       }).setOrigin(0.5);
       const zone = this.add.zone(0, 0, w, h).setInteractive({ useHandCursor: true });
       c.add([g, t, zone]);
@@ -215,7 +287,7 @@ class GameScene extends Phaser.Scene {
         this.tweens.add({ targets: c, scale: 0.88, duration: 70, yoyo: true });
         this.handleAnswer(n, c);
       });
-    }
+    }));
   }
 
   // =============================================================
@@ -236,7 +308,7 @@ class GameScene extends Phaser.Scene {
 
   // Big message across the middle of the lawn.
   banner(text) {
-    const t = this.add.text(GAME_WIDTH / 2 + 100, 330, text, {
+    const t = this.add.text(GAME_WIDTH / 2 + 100, 400, text, {
       fontFamily: FONT, fontSize: '60px', fontStyle: 'bold', color: '#ffffff', stroke: '#2e7d32', strokeThickness: 10, align: 'center',
     }).setOrigin(0.5).setDepth(3000).setScale(0);
     this.tweens.add({ targets: t, scale: 1, duration: 400, ease: 'Back.easeOut' });
@@ -268,66 +340,296 @@ class GameScene extends Phaser.Scene {
     });
   }
 
-  selectPlant(key) {
+  // Tap a shop card: pick it (tap again to put it back).
+  selectItem(key) {
     Sound.tap();
-    const info = PLANT_TYPES[key];
-    if (this.selectedPlant === key) {
-      this.selectedPlant = null; // tap again to cancel
-    } else if (this.coins < info.cost) {
-      floatText(this, this.shopCards[key].container.x, 120, `Need ${info.cost} coins`, { size: 24 });
-      return;
+    const hintY = LAYOUT.shopTop - 40;
+    if (this.selected === key) {
+      this.selected = null;
+    } else if (key === 'shovel') {
+      this.selected = 'shovel';
+      floatText(this, 420, hintY, 'Tap a plant to dig it up', { size: 28, color: '#fff59d', hold: 1400 });
     } else {
-      this.selectedPlant = key;
-      floatText(this, LAYOUT.slotX + 60, 140, 'Tap a garden spot!', { size: 28, color: '#fff59d', hold: 1200 });
+      const info = PLANT_TYPES[key];
+      if (this.coins < info.cost) {
+        floatText(this, this.shopCards[key].container.x, hintY, `Need ${info.cost} coins`, { size: 26 });
+        return;
+      }
+      this.selected = key;
+      floatText(this, 480, hintY, `${info.name}: ${info.tip}!\nTap a + spot!`, { size: 26, color: '#fff59d', hold: 1800 });
     }
     this.refreshShop();
   }
 
-  tryPlant(lane) {
-    const key = this.selectedPlant;
-    if (!key || this.extraPlants[lane]) return;
-    const info = PLANT_TYPES[key];
-    if (this.coins < info.cost) return;
+  // Tap a spot in the garden: plant, dig, or nothing.
+  tapGarden(lane, col) {
+    const sel = this.selected;
+    if (!sel) return;
+    const plant = this.plantAt(lane, col);
 
-    this.selectedPlant = null;
+    if (sel === 'shovel') {
+      if (!plant) return;
+      if (plant.key === 'sproutSlinger') {
+        floatText(this, plant.x + 40, laneY(lane) - 60, 'Sprout Slingers stay!', { size: 24 });
+        return;
+      }
+      this.digUp(plant);
+      return;
+    }
+
+    if (col === 0 || plant) return; // column 0 is for Sprout Slingers only
+    const info = PLANT_TYPES[sel];
+    if (this.coins < info.cost) return;
+    this.selected = null;
     this.setCoins(this.coins - info.cost);
     Sound.plant();
+    this.addPlant(sel, lane, col, true);
+    floatText(this, LAYOUT.gardenCols[col], laneY(lane) - 65, info.name + '!', { size: 26 });
+  }
 
-    const art = Art[key](this).setPosition(LAYOUT.slotX, laneY(lane) - 5).setDepth(50 + lane).setScale(0);
-    this.tweens.add({ targets: art, scale: 1.2, duration: 400, ease: 'Back.easeOut' });
-    floatText(this, LAYOUT.slotX, laneY(lane) - 75, info.name + '!', { size: 26 });
+  digUp(plant) {
+    const refund = Math.floor(plant.info.cost * SHOVEL.refund);
+    this.selected = null;
+    Sound.dig();
+    floatText(this, plant.x, plant.art.y - 60, 'Dug up!', { size: 26, color: '#ffe0b2' });
+    this.removePlant(plant, 'dug');
+    if (refund > 0) this.earnCoins(refund, plant.x, plant.art.y - 20);
+  }
 
-    const plant = { key, art, lane, readyAt: 0 };
+  // =============================================================
+  // Plants
+  // =============================================================
+
+  plantAt(lane, col) {
+    return this.plants.find(p => p.lane === lane && p.col === col);
+  }
+
+  // Put a plant in the garden. pop = grow in with a bounce.
+  addPlant(key, lane, col, pop) {
+    const info = key === 'sproutSlinger' ? SLINGER : PLANT_TYPES[key];
+    const x = LAYOUT.gardenCols[col];
+    const art = Art[key](this).setPosition(x, laneY(lane) - 4).setDepth(50 + lane);
+    const plant = {
+      key, info, lane, col, x, art,
+      alive: true,
+      munchLeft: info.munchMs || MUNCH.defaultMs, // milliseconds of munching it can take
+      readyAt: 0,                                  // when its power can be used again
+      timer: null,
+    };
+
+    // gentle breathing, so every plant looks alive
+    const breathe = () => this.tweens.add({
+      targets: art, scaleY: PLANT_SCALE * 1.05, duration: 900 + lane * 120 + col * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
+    });
+    if (pop) {
+      art.setScale(0);
+      this.tweens.add({ targets: art, scale: PLANT_SCALE, duration: 400, ease: 'Back.easeOut', onComplete: () => { if (plant.alive) breathe(); } });
+    } else {
+      art.setScale(PLANT_SCALE);
+      breathe();
+    }
+
     if (key === 'tickleTulip') {
       this.tweens.add({ targets: art.feather, angle: { from: -25, to: 25 }, duration: 250, yoyo: true, repeat: -1 });
     }
     if (key === 'coinCabbage') {
-      this.time.addEvent({ delay: info.coinEveryMs, loop: true, callback: () => this.cabbageBurp(plant) });
+      plant.timer = this.time.addEvent({ delay: info.coinEveryMs, loop: true, callback: () => this.cabbageBurp(plant) });
     }
-    this.extraPlants[lane] = plant;
+
+    this.plants.push(plant);
+    this.refreshShop();
+    return plant;
+  }
+
+  // Take a plant out of the garden. how = 'eaten', 'popped' or 'dug'.
+  removePlant(plant, how) {
+    if (!plant.alive) return;
+    plant.alive = false;
+    Phaser.Utils.Array.Remove(this.plants, plant);
+    if (plant.timer) plant.timer.remove();
+    const art = plant.art;
+    this.tweens.killTweensOf(art);
+    if (art.feather) this.tweens.killTweensOf(art.feather);
+
+    if (how === 'dug') {        // hops out of the ground
+      this.tweens.add({ targets: art, y: art.y - 70, angle: 25, alpha: 0, duration: 500, ease: 'Quad.easeOut', onComplete: () => art.destroy() });
+    } else if (how === 'popped') { // spicy pop!
+      this.burst(art.x, art.y - 20, 0xff7043);
+      art.destroy();
+    } else {                    // eaten
+      this.crumbs(art.x, art.y - 10);
+      this.tweens.add({ targets: art, scale: 0, angle: 60, duration: 350, onComplete: () => art.destroy() });
+    }
+
+    if (plant.key === 'sproutSlinger') this.regrowSlinger(plant.lane);
     this.refreshShop();
   }
 
-  cabbageBurp(plant) {
-    if (this.finished) return;
-    this.tweens.add({ targets: plant.art, scaleY: 0.9, duration: 120, yoyo: true });
-    floatText(this, plant.art.x, plant.art.y - 70, 'Burp!', { size: 24, color: '#c5e1a5' });
-    this.earnCoins(PLANT_TYPES.coinCabbage.coins, plant.art.x, plant.art.y - 40);
+  // An eaten Sprout Slinger grows back after a while.
+  regrowSlinger(lane) {
+    const x = LAYOUT.gardenCols[0];
+    const seed = Art.seedling(this).setPosition(x, laneY(lane) + 28).setDepth(45);
+    this.tweens.add({ targets: seed, scaleY: 1.25, duration: 500, yoyo: true, repeat: -1 });
+    this.time.delayedCall(SLINGER.regrowMs, () => {
+      seed.destroy();
+      if (this.finished || this.plantAt(lane, 0)) return;
+      Sound.plant();
+      this.addPlant('sproutSlinger', lane, 0, true);
+      floatText(this, x + 30, laneY(lane) - 60, "I'm back!", { size: 24, color: '#c5e1a5' });
+    });
   }
 
-  // Bubble Beans float nearby creatures back down the lane.
-  updateBubbleBeans(time) {
+  cabbageBurp(plant) {
+    if (this.finished || !plant.alive) return;
+    this.tweens.add({ targets: plant.art, scaleX: PLANT_SCALE * 0.9, duration: 120, yoyo: true });
+    floatText(this, plant.x, plant.art.y - 60, 'Burp!', { size: 24, color: '#c5e1a5' });
+    this.earnCoins(PLANT_TYPES.coinCabbage.coins, plant.x, plant.art.y - 40);
+  }
+
+  // Bubble Beans and Tangle Vines use their powers when a creature is in range.
+  updatePlantPowers(time) {
+    for (const p of this.plants) {
+      if (time < p.readyAt) continue;
+      if (p.key === 'bubbleBean') this.bubbleBeanPower(p, time);
+      else if (p.key === 'tangleVine') this.vinePower(p, time);
+    }
+  }
+
+  // Can a plant power grab this creature right now?
+  canGrab(c, lane, time) {
+    return c.lane === lane && c.mode !== 'dying' && !c.entering && !c.jumping && !c.frozen && !c.pushing && !c.hopping && !c.isTrapped(time);
+  }
+
+  // Bubble Bean: floats a close creature back down the lane.
+  bubbleBeanPower(p, time) {
     const info = PLANT_TYPES.bubbleBean;
-    this.extraPlants.forEach((plant, lane) => {
-      if (!plant || plant.key !== 'bubbleBean' || time < plant.readyAt) return;
-      const victim = this.creatures.find(c =>
-        c.lane === lane && c.mode !== 'dying' && !c.frozen && !c.pushing && !c.hopping && c.x < info.triggerX);
-      if (!victim) return;
-      plant.readyAt = time + info.cooldownMs;
-      Sound.bubble();
-      this.tweens.add({ targets: plant.art, scaleX: 1.45, duration: 120, yoyo: true });
-      victim.bubbleBack(info.pushBack);
+    const victim = this.creatures.find(c => this.canGrab(c, p.lane, time) && c.x < info.triggerX && c.x > p.x - 20);
+    if (!victim) return;
+    p.readyAt = time + info.cooldownMs;
+    Sound.bubble();
+    this.tweens.add({ targets: p.art, scaleX: PLANT_SCALE * 1.3, duration: 120, yoyo: true });
+    victim.bubbleBack(info.pushBack);
+  }
+
+  // Tangle Vine: shoots a vine at the closest creature in its lane.
+  vinePower(p, time) {
+    const info = PLANT_TYPES.tangleVine;
+    let victim = null;
+    for (const c of this.creatures) {
+      if (!this.canGrab(c, p.lane, time) || c.x <= p.x || c.x > info.rangeX) continue;
+      if (!victim || c.x < victim.x) victim = c;
+    }
+    if (!victim) return;
+    p.readyAt = time + info.cooldownMs;
+    this.shootVine(p, victim, info.trapMs);
+  }
+
+  // A wiggly vine grows from the plant to the creature, ties it up, then pulls back.
+  shootVine(p, c, trapMs) {
+    Sound.vine();
+    this.tweens.add({ targets: p.art, scaleX: PLANT_SCALE * 1.25, duration: 120, yoyo: true });
+    const g = this.add.graphics().setDepth(2000);
+    const sx = p.x + 30, sy = p.art.y - 26;
+    const tw = { t: 0 };
+    const draw = () => {
+      const ex = sx + (c.x - sx) * tw.t, ey = sy + (c.y - 10 - sy) * tw.t;
+      g.clear();
+      g.lineStyle(6, 0x2e7d32);
+      g.beginPath(); g.moveTo(sx, sy);
+      for (let i = 1; i <= 16; i++) {
+        const f = i / 16;
+        g.lineTo(sx + (ex - sx) * f, sy + (ey - sy) * f + Math.sin(f * Math.PI * 6) * 7 * tw.t);
+      }
+      g.strokePath();
+      g.fillStyle(0x66bb6a); g.fillCircle(ex, ey, 8);
+    };
+    this.tweens.add({
+      targets: tw, t: 1, duration: 350, onUpdate: draw,
+      onComplete: () => {
+        if (c.active && c.mode !== 'dying') c.trap(trapMs);
+        this.tweens.add({ targets: tw, t: 0, delay: 150, duration: 300, onUpdate: draw, onComplete: () => g.destroy() });
+      },
     });
+  }
+
+  // Tickle Tulip: a little feather flies over and the creature giggles.
+  tickle(tulip, c) {
+    const f = this.add.graphics().setPosition(tulip.x + 20, tulip.art.y).setDepth(2000);
+    f.fillStyle(0xffe066); f.fillEllipse(0, 0, 30, 10);
+    f.lineStyle(2, 0xe0a800); f.lineBetween(-15, 0, 15, 0);
+    this.tweens.add({
+      targets: f, x: c.x, y: c.y - 30, angle: 720, duration: 600, ease: 'Sine.easeInOut',
+      onComplete: () => {
+        f.destroy();
+        if (c.active && c.mode !== 'dying') c.say('hee hee!', '#f8bbd0');
+      },
+    });
+  }
+
+  // How fast a creature moves (and munches) right now. 1 = full speed.
+  speedFactor(c, time) {
+    let factor = 1;
+    const tulip = this.plants.find(p => p.key === 'tickleTulip' && p.lane === c.lane);
+    if (tulip && (c.mode === 'walking' || c.mode === 'munching') && c.x < GAME_WIDTH - 100) {
+      factor *= PLANT_TYPES.tickleTulip.slowFactor;
+      if (time > c.nextGiggleAt) {
+        c.nextGiggleAt = time + 3000;
+        this.tickle(tulip, c);
+      }
+    }
+    return factor;
+  }
+
+  // =============================================================
+  // Munching
+  // =============================================================
+
+  // The next plant a creature will reach: the closest plant ahead of it in its lane.
+  nextPlant(c) {
+    let best = null;
+    for (const p of this.plants) {
+      if (p.lane !== c.lane || p.x + MUNCH.reach > c.x + 2) continue;
+      if (!best || p.x > best.x) best = p;
+    }
+    return best;
+  }
+
+  updateMunch(c, munchDelta, time) {
+    const p = c.food;
+    if (!p || !p.alive) { c.stopMunch(); return; } // dug up or already gone
+    if (c.frozen || c.pushing) return;
+    p.munchLeft -= munchDelta;
+
+    if (time >= c.nextMunchFx) {
+      c.nextMunchFx = time + 900;
+      Sound.munch();
+      this.crumbs(p.x + 20, p.art.y - 15, 4);
+      this.tweens.add({ targets: p.art, angle: { from: -6, to: 6 }, duration: 80, yoyo: true, repeat: 1, onComplete: () => { if (p.alive) p.art.setAngle(0); } });
+      if (p.key === 'sturdySpud' && Math.random() < 0.3) floatText(this, p.x, p.art.y - 60, 'Too tough!', { size: 22 });
+    }
+
+    if (p.munchLeft > 0) return;
+    c.stopMunch();
+    if (p.key === 'zingPepper') {
+      this.removePlant(p, 'popped');
+      Sound.spicy();
+      c.spicyRun(PLANT_TYPES.zingPepper.sendBackTo);
+    } else {
+      this.removePlant(p, 'eaten');
+      Sound.gulp();
+      c.say('Gulp!');
+    }
+  }
+
+  // Little bits of leaf flying off a plant.
+  crumbs(x, y, n = 8) {
+    for (let i = 0; i < n; i++) {
+      const bit = this.add.circle(x, y, Phaser.Math.Between(3, 6), Phaser.Utils.Array.GetRandom([0x6fd35a, 0x3c8d2f, 0xa8e07f])).setDepth(2000);
+      this.tweens.add({
+        targets: bit, x: x + Phaser.Math.Between(-40, 40), y: y + Phaser.Math.Between(-40, 10), alpha: 0,
+        duration: 500, onComplete: () => bit.destroy(),
+      });
+    }
   }
 
   // =============================================================
@@ -335,9 +637,8 @@ class GameScene extends Phaser.Scene {
   // =============================================================
 
   makeProblem(creature) {
-    const progress = this.spawnIndex / Math.max(1, this.level.creatures.length - 1);
-    const p = Problems.make(this.level, progress, {
-      kind: creature.info.boss ? 'bat' : null,
+    const p = Problems.make(this.round.problem, {
+      kind: creature.info.boss ? 'bat' : null, // (only used by counting problems)
       avoid: this.lastAnswer,
     });
     this.lastAnswer = p.answer;
@@ -346,30 +647,32 @@ class GameScene extends Phaser.Scene {
 
   spawn(key) {
     const boss = CREATURE_TYPES[key].boss;
-    let lane = boss ? 1 : Phaser.Math.Between(0, LANES - 1);
+    let lane = boss ? Math.floor(LANES / 2) : Phaser.Math.Between(0, LANES - 1);
     if (!boss && lane === this.lastLane) lane = (lane + Phaser.Math.Between(1, LANES - 1)) % LANES;
     this.lastLane = lane;
 
     const c = new Creature(this, key, lane);
     c.setProblem(this.makeProblem(c));
     this.creatures.push(c);
+    // Slide in quickly so the question can be answered right away.
+    this.tweens.add({ targets: c, x: LAYOUT.entryX, duration: 600, ease: 'Quad.easeOut', onComplete: () => { c.entering = false; } });
     Sound.spawn();
-    floatText(this, GAME_WIDTH - 150, laneY(lane) - 60, CREATURE_TYPES[key].name + '!', { size: 30, hold: 1200 });
+    floatText(this, GAME_WIDTH - 150, laneY(lane) - 50, CREATURE_TYPES[key].name + '!', { size: 30, hold: 1200 });
   }
 
   updateSpawning(time) {
-    const list = this.level.creatures;
+    const list = this.round.creatures;
     const alive = this.creatures.filter(c => c.mode !== 'dying').length;
 
-    // Everyone has come and gone: level complete!
+    // Everyone has come and gone: round complete!
     if (this.spawnIndex >= list.length) {
-      if (this.creatures.length === 0) this.finishLevel();
+      if (this.creatures.length === 0) this.roundComplete();
       return;
     }
 
     // Empty lawn? Don't keep him waiting long.
-    if (alive === 0) this.nextSpawnAt = Math.min(this.nextSpawnAt, time + 1500);
-    if (time < this.nextSpawnAt || alive >= this.level.maxOnScreen) return;
+    if (alive === 0 && this.spawnIndex > 0) this.nextSpawnAt = Math.min(this.nextSpawnAt, time + 800);
+    if (time < this.nextSpawnAt || alive >= this.round.maxOnScreen) return;
 
     const key = list[this.spawnIndex];
     if (CREATURE_TYPES[key].boss) {
@@ -377,23 +680,24 @@ class GameScene extends Phaser.Scene {
       if (!this.bossAnnounced) {
         this.bossAnnounced = true;
         this.banner('Here comes\nCount Countula!');
-        Speech.say('Here comes Count Countula! Count the bats!');
+        Speech.say('Here comes Count Countula!');
         this.nextSpawnAt = time + 2500;
         return;
       }
     }
     this.spawn(key);
     this.spawnIndex++;
-    this.nextSpawnAt = time + this.level.spawnGapMs;
+    this.nextSpawnAt = time + this.round.spawnGapMs;
   }
 
   // The target is the creature closest to the garden. We keep the same
   // target until it's knocked out, so the question never jumps around.
+  // A creature can be the target as soon as it appears.
   updateTarget() {
     if (this.target && this.target.active && this.target.mode !== 'dying') return;
     let best = null;
     for (const c of this.creatures) {
-      if (c.mode === 'dying' || c.x > GAME_WIDTH - 60) continue;
+      if (c.mode === 'dying') continue;
       if (!best || c.x < best.x) best = c;
     }
     this.target = best;
@@ -423,8 +727,8 @@ class GameScene extends Phaser.Scene {
     c.frozen = true;
     this.stats.correct++;
     Sound.correct();
-    floatText(this, c.x + SIGN.offsetX, c.y - 95, Phaser.Utils.Array.GetRandom(PRAISE), { size: 36, color: '#fff176' });
-    this.earnCoins(ECONOMY.coinsPerCorrect, c.x + SIGN.offsetX, c.y - 20);
+    floatText(this, c.signX(), c.y - 85, Phaser.Utils.Array.GetRandom(PRAISE), { size: 36, color: '#fff176' });
+    this.earnCoins(ECONOMY.coinsPerCorrect, c.signX(), c.y - 20);
 
     this.fireVeggie(c, () => {
       Sound.bonk();
@@ -442,24 +746,49 @@ class GameScene extends Phaser.Scene {
     });
   }
 
-  // Gentle: the creature slows down and the sign counts along. No buzzer.
+  // Wrong answer: the creature hops toward the garden. No buzzer.
   onWrong(button) {
     const c = this.target;
-    Sound.gentle();
-    c.slowUntil = this.time.now + SLOW.wrongAnswerMs;
     this.tweens.add({ targets: button, angle: { from: -8, to: 8 }, duration: 60, yoyo: true, repeat: 2, onComplete: () => button.setAngle(0) });
-    floatText(this, c.x + SIGN.offsetX, c.y - 95, c.problem.hintText, { size: 30, color: '#b3e5fc', hold: 1200 });
-    Speech.say(c.problem.hintText);
-    c.showHint();
+
+    if (WRONG.showHints) {
+      floatText(this, c.signX(), c.y - 85, c.problem.hintText, { size: 30, color: '#b3e5fc', hold: 1200 });
+      Speech.say(c.problem.hintText);
+      c.showHint();
+    } else {
+      floatText(this, c.signX(), c.y - 85, 'Try again!', { size: 30, color: '#ffffff', hold: 800 });
+    }
+
+    if (c.hopping || c.jumping) return; // already in the air
+    // How far can it hop? Not past the plant it would munch, or the creature ahead.
+    let toX = c.x;
+    if (c.mode === 'walking' && !c.entering && !c.pushing && !c.isTrapped(this.time.now)) {
+      const stopX = this.stopXFor(this.nextPlant(c));
+      toX = Math.min(c.x, Math.max(c.x - WRONG.jumpForward, stopX, this.blockX(c)));
+    }
+    c.jumpForward(toX); // (munching, tied up or sliding in: it hops in place)
   }
 
-  // The lane's Sprout Slinger lobs a veggie at the creature.
+  // The Sprout Slinger closest to this lane (its own, unless it was eaten).
+  slingerFor(lane) {
+    let best = null;
+    for (const p of this.plants) {
+      if (p.key !== 'sproutSlinger') continue;
+      if (!best || Math.abs(p.lane - lane) < Math.abs(best.lane - lane)) best = p;
+    }
+    return best;
+  }
+
+  // A Sprout Slinger spits a veggie out of its mouth at the creature.
   fireVeggie(c, onHit) {
-    const plant = this.slingers[c.lane];
-    this.tweens.add({ targets: plant, scaleX: 1.45, duration: 90, yoyo: true });
+    const plant = this.slingerFor(c.lane);
+    let sx = 20, sy = laneY(c.lane) - 30; // (if every slinger was eaten, it flies in from the edge)
+    if (plant) {
+      this.tweens.add({ targets: plant.art, scaleX: PLANT_SCALE * 1.3, duration: 90, yoyo: true });
+      sx = plant.x + 42; sy = plant.art.y - 20;
+    }
     Sound.launch();
 
-    const sx = plant.x + 45, sy = plant.y - 35;
     const v = Art.veggie(this).setPosition(sx, sy).setDepth(2000);
     const tw = { t: 0 };
     this.tweens.add({
@@ -480,10 +809,10 @@ class GameScene extends Phaser.Scene {
   }
 
   // Little star-burst when a veggie lands.
-  burst(x, y) {
+  burst(x, y, color = 0xffd23f) {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      const p = this.add.circle(x, y, 6, 0xffd23f).setDepth(2000);
+      const p = this.add.circle(x, y, 6, color).setDepth(2000);
       this.tweens.add({ targets: p, x: x + Math.cos(a) * 50, y: y + Math.sin(a) * 50, alpha: 0, scale: 0.3, duration: 400, onComplete: () => p.destroy() });
     }
   }
@@ -498,20 +827,35 @@ class GameScene extends Phaser.Scene {
 
     for (const c of this.creatures) {
       if (c.mode === 'dying') continue;
-      let factor = time < c.slowUntil ? SLOW.wrongAnswerFactor : 1;
-      const plant = this.extraPlants[c.lane];
-      if (plant && plant.key === 'tickleTulip' && c.mode === 'walking') {
-        factor *= PLANT_TYPES.tickleTulip.slowFactor;
-        if (time > c.nextGiggleAt && c.x < GAME_WIDTH - 100) {
-          c.nextGiggleAt = time + 3000;
-          c.say('hee hee!', '#f8bbd0');
-        }
+      c.updateSignSide();
+      if (c.vines && !c.isTrapped(time)) c.untangle();
+
+      const factor = this.speedFactor(c, time);
+      if (c.isTrapped(time)) continue; // tied up by a Tangle Vine
+
+      if (c.mode === 'munching') {
+        this.updateMunch(c, delta * factor, time);
+        continue;
       }
-      c.update(time, delta, factor, LAYOUT.stopX, this.blockX(c));
+
+      // Walk up to the next plant in the lane (or, if it's all eaten, the edge).
+      const food = this.nextPlant(c);
+      if (c.update(time, delta, factor, this.stopXFor(food), this.blockX(c))) {
+        if (food) { c.startMunch(food); continue; }
+        c.arrive();
+        this.loseGame();
+        return;
+      }
     }
 
-    this.updateBubbleBeans(time);
+    this.updatePlantPowers(time);
     this.updateTarget();
+  }
+
+  // Where a creature stops: next to the plant it will munch, or at the
+  // left edge if every plant in its lane is gone.
+  stopXFor(food) {
+    return food ? food.x + MUNCH.reach : LAYOUT.loseX;
   }
 
   // Creatures in the same lane line up instead of walking through each
@@ -521,9 +865,26 @@ class GameScene extends Phaser.Scene {
     let block = -Infinity;
     for (const other of this.creatures) {
       if (other === c || other.mode === 'dying' || other.lane !== c.lane || other.x >= c.x) continue;
-      block = Math.max(block, other.x + LAYOUT.queueGap);
+      // the creature ahead holds its sign on its back: leave room for it
+      const gap = LAYOUT.queueGap + (other.signBehind && !c.signBehind ? LAYOUT.signBehindGap : 0);
+      block = Math.max(block, other.x + gap);
     }
     return block;
+  }
+
+  // A creature got all the way through. Off to the try-again screen.
+  loseGame() {
+    this.finished = true;
+    this.selected = null;
+    this.setPrompt('Oh no!');
+    Sound.uhOh();
+    Speech.say('Oh no! The creatures got into the garden!');
+    this.banner('Oh no!\nThey got in!');
+    this.time.delayedCall(2200, () => this.scene.start('Lose', {
+      round: this.roundIndex,
+      coins: this.roundStart.coins,
+      plants: this.roundStart.plants,
+    }));
   }
 
   finishLevel() {
@@ -532,7 +893,6 @@ class GameScene extends Phaser.Scene {
     Sound.fanfare();
     Speech.say('Hooray! You saved the garden!');
     this.time.delayedCall(1800, () => this.scene.start('Win', {
-      level: this.levelIndex,
       correct: this.stats.correct,
       coins: this.coins,
       seconds: Math.round((this.time.now - this.stats.startedAt) / 1000),

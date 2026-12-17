@@ -6,9 +6,11 @@ class TitleScene extends Phaser.Scene {
   constructor() { super('Title'); }
 
   create() {
-    // Testing shortcut: open index.html?start=game to skip this screen.
-    if (new URLSearchParams(window.location.search).get('start') === 'game') {
-      this.scene.start('Game', { level: 0 });
+    // Testing shortcut: open index.html?start=game to skip this screen
+    // (add &round=3 to start at round 3).
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('start') === 'game') {
+      this.scene.start('Game', { round: (parseInt(params.get('round'), 10) || 1) - 1 });
       return;
     }
 
@@ -45,7 +47,7 @@ class TitleScene extends Phaser.Scene {
 
     const play = makeButton(this, GAME_WIDTH / 2, 420, 'Play!', () => {
       Sound.init();
-      this.scene.start('Game', { level: 0 });
+      this.scene.start('Game', { round: 0 });
     }, { w: 340, h: 120, color: 0xff8c1a, size: 68 });
     this.tweens.add({ targets: play, scale: 1.06, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }

@@ -38,6 +38,16 @@ const Art = {
     g.strokePath();
   },
 
+  // A wobbly zig-zag mouth for the creatures: goofy, but no smile.
+  wobblyMouth(g, x, y, w, color = INK, thickness = 3) {
+    g.lineStyle(thickness, color);
+    g.beginPath();
+    g.moveTo(x - w / 2, y);
+    const steps = 4;
+    for (let i = 1; i <= steps; i++) g.lineTo(x - w / 2 + (w * i) / steps, y + (i % 2 ? -3 : 3));
+    g.strokePath();
+  },
+
   // Flower pot used by every plant.
   pot(g) {
     g.fillStyle(0xc0603a);
@@ -130,10 +140,8 @@ const Art = {
     g.fillStyle(B); g.fillCircle(0, -36, 24); g.fillRoundedRect(-13, -24, 26, 14, 5);
     Art.eye(g, -9, -40, 8); Art.eye(g, 9, -40, 8);
     g.fillStyle(INK); g.fillTriangle(-3, -28, 3, -28, 0, -33);
-    // goofy toothy grin
-    g.fillStyle(0xffffff); g.fillRoundedRect(-10, -22, 20, 8, 2);
-    g.lineStyle(1.5, INK); g.strokeRoundedRect(-10, -22, 20, 8, 2);
-    for (let x = -5; x <= 5; x += 5) g.lineBetween(x, -22, x, -14);
+    // wobbly mouth (no smile)
+    Art.wobblyMouth(g, 0, -18, 16, INK, 2.5);
     return c;
   },
 
@@ -159,7 +167,7 @@ const Art = {
     g.lineStyle(2, S); g.strokeRoundedRect(2, -44, 21, 12, 4);
     // dangling loose bandage end
     g.lineStyle(6, W); g.lineBetween(22, -8, 32, 16);
-    Art.smile(g, 0, -14, 8);
+    Art.wobblyMouth(g, 0, -14, 14);
     return c;
   },
 
@@ -193,36 +201,105 @@ const Art = {
     g.fillStyle(0xff8c1a); g.fillEllipse(-20, -6, 40, 66); g.fillEllipse(20, -6, 40, 66); g.fillEllipse(0, -6, 42, 70);
     // stem and leaf
     g.fillStyle(0x3c8d2f); g.fillRoundedRect(-5, -52, 10, 14, 3); g.fillEllipse(12, -46, 18, 9);
-    // happy face (round eyes, never spooky)
+    // goofy face (round eyes, wobbly mouth, never spooky)
     Art.eye(g, -14, -16, 9); Art.eye(g, 14, -16, 9);
-    g.fillStyle(INK); g.beginPath(); g.slice(0, 0, 16, 0, Math.PI, false); g.fillPath();
-    g.fillStyle(0xffffff); g.fillRect(-9, 0, 7, 6); // one goofy tooth
-    g.fillStyle(0xff5a5f); g.fillEllipse(4, 11, 12, 6); // tongue
+    Art.wobblyMouth(g, 0, 8, 26, INK, 4);
     return c;
   },
 
-  countula(scene) {
+  // damage = how many times he's been hit (0, 1 or 2). He looks more
+  // beat-up each time: cartoon bandages, a ragged cape, dizzy stars.
+  countula(scene, damage = 0) {
     const c = scene.add.container(0, 0);
     const g = scene.add.graphics(); c.add(g);
-    // big swishy cape
-    g.fillStyle(0x3b1f5e); g.fillPoints([{ x: -20, y: -30 }, { x: 20, y: -30 }, { x: 54, y: 48 }, { x: -54, y: 48 }], true);
-    g.fillStyle(0xc1121f); g.fillPoints([{ x: -14, y: -24 }, { x: 14, y: -24 }, { x: 42, y: 44 }, { x: -42, y: 44 }], true);
-    g.fillStyle(0x3b1f5e); g.fillTriangle(-22, -30, -6, -30, -32, -56); g.fillTriangle(22, -30, 6, -30, 32, -56);
-    // suit, shirt and bow tie
+
+    // big swishy cape: its bottom edge gets more ragged with each hit
+    const rag = [0, 9, 17][Math.min(damage, 2)];
+    const hem = (w, y) => {
+      const pts = [];
+      for (let i = 0; i <= 6; i++) pts.push({ x: w - (2 * w * i) / 6, y: y - (i % 2 ? rag : 0) });
+      return pts;
+    };
+    g.fillStyle(0x3b1f5e); g.fillPoints([{ x: -20, y: -30 }, { x: 20, y: -30 }, ...hem(54, 48)], true);
+    g.fillStyle(0xc1121f); g.fillPoints([{ x: -14, y: -24 }, { x: 14, y: -24 }, ...hem(42, 44)], true);
+    g.fillStyle(0x3b1f5e); g.fillTriangle(-22, -30, -6, -30, -32, -56);
+    if (damage >= 2) g.fillTriangle(22, -30, 6, -30, 30, -40); // one collar flopped down
+    else g.fillTriangle(22, -30, 6, -30, 32, -56);
+
+    // suit and shirt
     g.fillStyle(0x222233); g.fillRoundedRect(-20, -30, 40, 72, 10);
     g.fillStyle(0xffffff); g.fillTriangle(-10, -30, 10, -30, 0, -2);
-    g.fillStyle(0xff4d6d); g.fillTriangle(0, -24, -12, -31, -12, -17); g.fillTriangle(0, -24, 12, -31, 12, -17);
+    // bow tie, crooked after a hit
+    const tilt = damage * 0.4, cos = Math.cos(tilt), sin = Math.sin(tilt);
+    const r = (x, y) => [x * cos - y * sin, -24 + x * sin + y * cos]; // rotate around the knot
+    g.fillStyle(0xff4d6d);
+    g.fillTriangle(...r(0, 0), ...r(-12, -7), ...r(-12, 7));
+    g.fillTriangle(...r(0, 0), ...r(12, -7), ...r(12, 7));
     g.fillCircle(0, -24, 3);
     g.fillStyle(0x222233); g.fillRect(-14, 40, 10, 10); g.fillRect(4, 40, 10, 10);
     g.fillStyle(INK); g.fillEllipse(-11, 50, 16, 6); g.fillEllipse(11, 50, 16, 6);
+
     // head
     g.fillStyle(0xd6f0cf); g.fillCircle(0, -56, 24);
     g.fillStyle(0x1b1b2f); g.beginPath(); g.slice(0, -58, 25, Math.PI, Math.PI * 2, false); g.fillPath();
     g.fillTriangle(-7, -59, 7, -59, 0, -48); // pointy hairline
-    Art.eye(g, -9, -51, 7); Art.eye(g, 9, -51, 7);
+    if (damage >= 2) { // messy hair sticking up
+      g.fillTriangle(-18, -74, -8, -79, -20, -90);
+      g.fillTriangle(-4, -81, 6, -81, 2, -96);
+      g.fillTriangle(10, -78, 19, -73, 22, -89);
+    }
+    Art.eye(g, -9, -51, 7);
+    if (damage >= 2) { // one dizzy, swirly eye
+      g.fillStyle(0xffffff); g.fillCircle(9, -51, 7);
+      g.lineStyle(2, INK); g.strokeCircle(9, -51, 7);
+      g.beginPath();
+      for (let i = 0; i <= 20; i++) {
+        const a = i * 0.6, rr = i * 0.3;
+        if (i === 0) g.moveTo(9, -51); else g.lineTo(9 + Math.cos(a) * rr, -51 + Math.sin(a) * rr);
+      }
+      g.strokePath();
+    } else {
+      Art.eye(g, 9, -51, 7);
+    }
     g.fillStyle(0xffb3c6); g.fillCircle(-16, -42, 4); g.fillCircle(16, -42, 4);
-    Art.smile(g, 0, -45, 9);
-    g.fillStyle(0xffffff); g.fillTriangle(-7, -37, -3, -37, -5, -32); g.fillTriangle(3, -37, 7, -37, 5, -32); // tiny fangs
+    Art.wobblyMouth(g, 0, -41, 16, INK, 2.5);
+    g.fillStyle(0xffffff);
+    g.fillTriangle(-7, -39, -3, -39, -5, -33);                      // fang
+    if (damage < 2) g.fillTriangle(3, -39, 7, -39, 5, -33);         // the other fang (lost after 2 hits)
+
+    // smudges
+    if (damage >= 1) {
+      g.fillStyle(0x555566, 0.45);
+      g.fillEllipse(-14, -60, 10, 6); g.fillEllipse(10, 14, 14, 8);
+    }
+    if (damage >= 2) {
+      g.fillStyle(0x555566, 0.45);
+      g.fillEllipse(14, -44, 9, 5); g.fillEllipse(-30, 30, 16, 8); g.fillEllipse(32, 10, 12, 7);
+    }
+
+    // cartoon bandages (an X on his head, then more)
+    const plaster = (x, y, angle) => {
+      const p = scene.add.graphics().setPosition(x, y).setAngle(angle);
+      p.fillStyle(0xf2c094); p.fillRoundedRect(-13, -4.5, 26, 9, 4);
+      p.fillStyle(0xe0a878); p.fillRect(-4, -4.5, 8, 9);
+      p.lineStyle(1, 0xc98b5e); p.strokeRoundedRect(-13, -4.5, 26, 9, 4);
+      c.add(p);
+    };
+    if (damage >= 1) { plaster(9, -68, 40); plaster(9, -68, -40); }
+    if (damage >= 2) { plaster(-13, -46, 15); plaster(-6, 12, -25); }
+
+    // dizzy stars circling his head
+    if (damage >= 2) {
+      const stars = scene.add.graphics().setPosition(0, -82);
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI * 2) / 3;
+        stars.fillStyle(0xffd23f);
+        stars.fillPoints(Art.starPoints(Math.cos(a) * 24, Math.sin(a) * 8, 7, 3), true);
+      }
+      c.add(stars);
+      c.stars = stars;
+      scene.tweens.add({ targets: stars, angle: 360, duration: 1600, repeat: -1 });
+    }
     return c;
   },
 
@@ -237,14 +314,14 @@ const Art = {
     Art.pot(g);
     g.lineStyle(7, 0x3c8d2f); g.lineBetween(0, 24, 0, -8);
     g.fillStyle(0x58b947); g.fillEllipse(-16, 12, 26, 12); g.fillEllipse(16, 6, 26, 12);
-    // launcher snout
-    g.fillStyle(0x3c8d2f); g.fillRoundedRect(12, -36, 28, 20, 8);
-    g.fillStyle(0x24581b); g.fillEllipse(40, -26, 10, 18);
     // head
     g.fillStyle(0x6fd35a); g.fillCircle(0, -26, 24);
     g.fillStyle(0x58b947); g.fillEllipse(-6, -52, 10, 18); g.fillEllipse(4, -53, 10, 18);
-    Art.eye(g, -6, -32, 7, 1); Art.eye(g, 9, -32, 7, 1);
-    Art.smile(g, 2, -24, 8);
+    // the launcher snout IS its mouth (veggies come out of here)
+    g.fillStyle(0x58b947); g.fillRoundedRect(6, -30, 34, 20, 9);
+    g.fillStyle(0x3c8d2f); g.fillEllipse(40, -20, 12, 22);
+    g.fillStyle(0x1b3d14); g.fillEllipse(41, -20, 7, 15);
+    Art.eye(g, -10, -36, 7, 1); Art.eye(g, 5, -38, 7, 1);
     return c;
   },
 
@@ -301,6 +378,90 @@ const Art = {
     g.lineStyle(3, 0x4fc3f7); g.strokeCircle(36, -29, 8);
     g.lineStyle(2, 0x81d4fa); g.strokeCircle(48, -46, 5); g.strokeCircle(56, -32, 3);
     return c;
+  },
+
+  // Shoots a vine that ties up a creature.
+  tangleVine(scene) {
+    const c = scene.add.container(0, 0);
+    const g = scene.add.graphics(); c.add(g);
+    Art.pot(g);
+    // twisty stem
+    g.lineStyle(7, 0x2e7d32);
+    g.beginPath(); g.moveTo(0, 26);
+    for (let i = 1; i <= 10; i++) { const t = i / 10; g.lineTo(Math.sin(t * Math.PI * 3) * 9, 26 - t * 46); }
+    g.strokePath();
+    g.fillStyle(0x66bb6a); g.fillEllipse(-17, 12, 22, 10); g.fillEllipse(17, -2, 22, 10);
+    // leafy bud head
+    g.fillStyle(0x2e7d32); g.fillCircle(0, -34, 22);
+    g.fillStyle(0x66bb6a); g.fillCircle(0, -34, 19);
+    g.fillStyle(0x43a047); g.fillEllipse(-14, -54, 12, 20); g.fillEllipse(12, -55, 12, 20);
+    // curly tendril reaching toward the creatures
+    g.lineStyle(4, 0x2e7d32);
+    g.beginPath(); g.arc(32, -26, 9, Math.PI, Math.PI * 2.7, false); g.strokePath();
+    g.lineBetween(17, -28, 23, -26);
+    Art.eye(g, -7, -38, 6, 1); Art.eye(g, 8, -38, 6, 1);
+    Art.smile(g, 1, -30, 7);
+    return c;
+  },
+
+  // A tough potato that takes ages to munch.
+  sturdySpud(scene) {
+    const c = scene.add.container(0, 0);
+    const g = scene.add.graphics(); c.add(g);
+    Art.pot(g);
+    g.fillStyle(0x9c6b3f); g.fillEllipse(0, -10, 60, 72);
+    g.fillStyle(0xc49a6c); g.fillEllipse(0, -10, 54, 66);
+    g.fillStyle(0xa47a4c);
+    g.fillCircle(-15, -32, 3); g.fillCircle(14, 0, 3); g.fillCircle(-9, 12, 2.5); g.fillCircle(17, -30, 2);
+    Art.eye(g, -10, -18, 7, 1); Art.eye(g, 9, -18, 7, 1);
+    // determined eyebrows
+    g.lineStyle(3, INK); g.lineBetween(-18, -31, -4, -28); g.lineBetween(3, -28, 17, -31);
+    Art.smile(g, 0, -6, 7);
+    return c;
+  },
+
+  // A pepper so spicy that one bite sends a creature running.
+  zingPepper(scene) {
+    const c = scene.add.container(0, 0);
+    const g = scene.add.graphics(); c.add(g);
+    Art.pot(g);
+    g.lineStyle(6, 0x3c8d2f); g.lineBetween(0, 26, 0, 8);
+    g.fillStyle(0x58b947); g.fillEllipse(-13, 16, 20, 9);
+    // pepper body
+    g.fillStyle(0xb71c1c); g.fillEllipse(0, -18, 40, 62);
+    g.fillStyle(0xe53935); g.fillEllipse(0, -18, 35, 57);
+    g.fillStyle(0xffffff, 0.45); g.fillEllipse(-9, -30, 8, 20);
+    // green cap and stem
+    g.fillStyle(0x388e3c); g.fillEllipse(0, -46, 30, 11); g.fillRoundedRect(-3, -60, 6, 15, 3);
+    // little spicy sparkles
+    g.fillStyle(0xffb300);
+    g.fillTriangle(24, -40, 30, -52, 33, -38); g.fillTriangle(-24, -36, -31, -47, -33, -33);
+    Art.eye(g, -7, -24, 6, 1); Art.eye(g, 8, -24, 6, 1);
+    Art.smile(g, 1, -14, 7);
+    return c;
+  },
+
+  // The shovel, for digging up plants.
+  shovel(scene) {
+    const c = scene.add.container(0, 0);
+    const g = scene.add.graphics(); c.add(g);
+    g.fillStyle(0x5d4037); g.fillRoundedRect(-16, -58, 32, 11, 5);    // grip
+    g.fillStyle(0x8b5a2b); g.fillRoundedRect(-4, -50, 8, 50, 3);      // handle
+    const blade = [{ x: -18, y: -4 }, { x: 18, y: -4 }, { x: 18, y: 22 }, { x: 0, y: 46 }, { x: -18, y: 22 }];
+    g.fillStyle(0xb0bec5); g.fillPoints(blade, true);
+    g.lineStyle(3, 0x78909c); g.strokePoints(blade, true);
+    g.fillStyle(0xffffff, 0.5); g.fillRect(-12, 0, 5, 20);
+    g.setAngle(20);
+    return c;
+  },
+
+  // A tiny sprout: a new Sprout Slinger growing back.
+  seedling(scene) {
+    const g = scene.add.graphics();
+    g.fillStyle(0x8a5c34); g.fillEllipse(0, 14, 44, 12);
+    g.lineStyle(4, 0x3c8d2f); g.lineBetween(0, 12, 0, -6);
+    g.fillStyle(0x6fd35a); g.fillEllipse(-8, -9, 16, 9); g.fillEllipse(8, -11, 16, 9);
+    return g;
   },
 
   // A veggie launched by a Sprout Slinger.

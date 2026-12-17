@@ -6,9 +6,13 @@
 // "target": its sign glows and the number buttons answer it.
 //
 // mode is one of:
-//   'walking' - heading for the garden
-//   'waiting' - reached the fence; dances and waits (no penalty!)
-//   'dying'   - playing its knock-out animation
+//   'walking'  - heading for the garden
+//   'munching' - eating a plant in its lane (GameScene runs the eating)
+//   'waiting'  - got all the way through the garden: the game is lost
+//   'dying'    - playing its knock-out animation
+//
+// Once a creature climbs into the garden, its sign swings round to
+// its back so it never covers the plants.
 // =============================================================
 
 class Creature extends Phaser.GameObjects.Container {
@@ -22,17 +26,23 @@ class Creature extends Phaser.GameObjects.Container {
     this.hp = this.info.hp;
     this.mode = 'walking';
     this.frozen = false;   // true while a veggie is flying at it
-    this.pushing = false;  // true while a Bubble Bean floats it back
+    this.entering = true;  // sliding in from the edge (GameScene runs the slide)
+    this.pushing = false;  // true while a Bubble Bean floats it back (or it runs from a Zing Pepper)
     this.hopping = false;  // Pumpkin Ghoul mid-hop
-    this.slowUntil = 0;    // slowed down until this time (after a wrong answer)
+    this.jumping = false;  // mid-hop after a wrong answer
     this.isTarget = false;
     this.nextHopAt = scene.time.now + (this.info.hopEveryMs || 0);
     this.nextGiggleAt = 0;
+    this.trappedUntil = 0; // tied up by a Tangle Vine until this time
+    this.vines = null;     // the vine drawing while it's tied up
+    this.food = null;      // the plant it is munching
+    this.nextMunchFx = 0;
+    this.signBehind = false;
 
     // The body drawing and the sign are separate so each can animate.
     this.art = Art[typeKey](scene);
-    if (this.info.boss) this.art.setScale(1.15);
-    this.sign = scene.add.container(SIGN.offsetX, SIGN.offsetY);
+    this.art.setScale(this.info.boss ? BOSS_SCALE : CREATURE_SCALE);
+    this.sign = scene.add.container(SIGN.offsetX, SIGN.offsetY).setScale(SIGN.scale);
     this.sign.setAlpha(0.6);
     this.add([this.art, this.sign]);
 
@@ -56,7 +66,7 @@ class Creature extends Phaser.GameObjects.Container {
   }
 
   say(text, color = '#ffffff') {
-    floatText(this.scene, this.x, this.y - 85, text, { size: 28, color });
+    floatText(this.scene, this.x, this.y - 75, text, { size: 28, color });
   }
 
   // ---------- the problem sign ----------
@@ -72,14 +82,24 @@ class Creature extends Phaser.GameObjects.Container {
     this.sign.add(this.board);
     this.drawBoard();
 
+    this.items = [];
+    if (problem.type !== 'counting') {
+      // A sum like "3 + 4 = ?" in big letters. Dots show up only as a hint.
+      const eq = this.scene.add.text(0, -22, problem.signText, {
+        fontFamily: FONT, fontSize: '50px', fontStyle: 'bold', color: '#3a2a1a',
+      }).setOrigin(0.5);
+      eq.setScale(Math.min(1, (w - 20) / eq.width)); // shrink long ones like "13 − 5 = ?" to fit
+      this.sign.add(eq);
+      this.popSign();
+      return;
+    }
+
     const title = this.scene.add.text(0, -h / 2 + 22, problem.signText, {
       fontFamily: FONT, fontSize: '28px', fontStyle: 'bold', color: '#3a2a1a',
     }).setOrigin(0.5);
     this.sign.add(title);
 
     // Things to count, in up to 2 rows of 5 (just like a ten-frame).
-    // (Future problem types like "3 + 2" would draw their text here instead.)
-    this.items = [];
     const n = problem.count, perRow = 5, rows = Math.ceil(n / perRow);
     for (let i = 0; i < n; i++) {
       const row = Math.floor(i / perRow), col = i % perRow;
@@ -90,12 +110,15 @@ class Creature extends Phaser.GameObjects.Container {
       this.sign.add(item);
       this.items.push(item);
     }
+    this.popSign();
+  }
 
-    // Pop the new sign in.
+  // Pop the new sign in.
+  popSign() {
     this.stopPulse();
-    this.sign.setScale(0.2);
+    this.sign.setScale(0.2 * SIGN.scale);
     this.scene.tweens.add({
-      targets: this.sign, scale: 1, duration: 350, ease: 'Back.easeOut',
+      targets: this.sign, scale: SIGN.scale, duration: 350, ease: 'Back.easeOut',
       onComplete: () => { if (this.isTarget) this.startPulse(); },
     });
   }
@@ -122,33 +145,33 @@ class Creature extends Phaser.GameObjects.Container {
 
   startPulse() {
     this.stopPulse();
-    this.pulse = this.scene.tweens.add({ targets: this.sign, scale: 1.06, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.pulse = this.scene.tweens.add({ targets: this.sign, scale: SIGN.scale * 1.06, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   stopPulse() {
     if (this.pulse) { this.pulse.stop(); this.pulse = null; }
-    this.sign.setScale(1);
+    this.sign.setScale(SIGN.scale);
   }
+
+  // Sign in front on the lawn, on its back inside the garden.
+  updateSignSide() {
+    const behind = this.x < LAYOUT.signFlipX;
+    if (behind === this.signBehind) return;
+    this.signBehind = behind;
+    this.scene.tweens.add({ targets: this.sign, x: behind ? -SIGN.offsetX : SIGN.offsetX, duration: 350, ease: 'Back.easeOut' });
+  }
+
+  // Where the sign is on the screen (for floating text).
+  signX() { return this.x + this.sign.x; }
 
   // Hint after a wrong answer: count the things on the sign together,
   // one by one. Each gets a blue ring and the counter bubble shows 1, 2, 3...
   showHint() {
+    if (this.problem.type !== 'counting') { this.showDotHint(); return; }
     if (this.hintRunning || !this.items || !this.items.length) return;
     this.hintRunning = true;
     const s = this.scene;
-
-    // clear an older hint on this same sign
-    (this.hintBits || []).forEach(b => b.destroy());
-    this.hintBits = [];
-
-    const bubble = s.add.container(SIGN.width / 2 - 2, -SIGN.height / 2 + 2);
-    const bg = s.add.graphics();
-    bg.fillStyle(0x4fc3f7); bg.fillCircle(0, 0, 26);
-    bg.lineStyle(4, 0xffffff); bg.strokeCircle(0, 0, 26);
-    const label = s.add.text(0, 0, '', { fontFamily: FONT, fontSize: '32px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
-    bubble.add([bg, label]);
-    this.sign.add(bubble);
-    this.hintBits.push(bubble);
+    const { bubble, label } = this.makeHintBubble();
 
     this.items.forEach((item, i) => {
       s.time.delayedCall(300 + i * 550, () => {
@@ -168,27 +191,104 @@ class Creature extends Phaser.GameObjects.Container {
     });
   }
 
+  // A round counter bubble on the sign's corner. Clears any older hint.
+  makeHintBubble() {
+    const s = this.scene;
+    (this.hintBits || []).forEach(b => b.destroy());
+    this.hintBits = [];
+    const bubble = s.add.container(SIGN.width / 2 - 2, -SIGN.height / 2 + 2);
+    const bg = s.add.graphics();
+    bg.fillStyle(0x4fc3f7); bg.fillCircle(0, 0, 26);
+    bg.lineStyle(4, 0xffffff); bg.strokeCircle(0, 0, 26);
+    const label = s.add.text(0, 0, '', { fontFamily: FONT, fontSize: '32px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
+    bubble.add([bg, label]);
+    this.sign.add(bubble);
+    this.hintBits.push(bubble);
+    return { bubble, label };
+  }
+
+  // Hint for a sum: dots appear under it, and we count them together.
+  //   3 + 4: 3 blue dots and 4 orange dots, then count all 7.
+  //   9 - 4: 9 dots, 4 get crossed out, then count the 5 that are left.
+  showDotHint() {
+    if (this.hintRunning) return;
+    this.hintRunning = true;
+    const s = this.scene, p = this.problem;
+    const { bubble, label } = this.makeHintBubble();
+
+    const n = p.op === '+' ? p.a + p.b : p.a;
+    const perRow = 10, rows = Math.ceil(n / perRow);
+    const dots = [];
+    for (let i = 0; i < n; i++) {
+      const row = Math.floor(i / perRow), col = i % perRow;
+      const inRow = Math.min(perRow, n - row * perRow);
+      const x = (col - (inRow - 1) / 2) * 20;
+      const y = rows === 1 ? 32 : 22 + row * 24;
+      const second = p.op === '+' && i >= p.a;
+      const d = s.add.circle(x, y, 8.5, second ? 0xff9f43 : 0x29b6f6).setStrokeStyle(2, 0xffffff).setScale(0);
+      this.sign.add(d);
+      this.hintBits.push(d);
+      dots.push(d);
+      s.tweens.add({ targets: d, scale: 1, delay: i * 40, duration: 200, ease: 'Back.easeOut' });
+    }
+
+    let t = 300 + n * 40;
+    let toCount = dots;
+    if (p.op === '-') { // take away the last b dots, one by one
+      for (let k = 0; k < p.b; k++) {
+        const d = dots[n - 1 - k];
+        s.time.delayedCall(t + k * 350, () => {
+          if (!this.active || !d.active) return;
+          d.setFillStyle(0xbdbdbd).setAlpha(0.5);
+          const x = s.add.text(d.x, d.y, '×', { fontFamily: FONT, fontSize: '24px', fontStyle: 'bold', color: '#e53935' }).setOrigin(0.5);
+          this.sign.add(x);
+          this.hintBits.push(x);
+          Sound.pop();
+        });
+      }
+      t += p.b * 350 + 300;
+      toCount = dots.slice(0, n - p.b);
+    }
+
+    if (!toCount.length) { // everything was taken away: zero is left
+      s.time.delayedCall(t, () => { if (label.active) label.setText('0'); this.hintRunning = false; });
+      return;
+    }
+    toCount.forEach((d, i) => {
+      s.time.delayedCall(t + i * 450, () => {
+        if (!this.active || !d.active) return; // sign changed or creature gone
+        label.setText(String(i + 1));
+        s.tweens.add({ targets: bubble, scale: { from: 1.3, to: 1 }, duration: 200 });
+        s.tweens.add({ targets: d, scale: 1.6, duration: 150, yoyo: true });
+        Sound.count(i);
+        if (i === toCount.length - 1) this.hintRunning = false;
+      });
+    });
+  }
+
   // ---------- moving ----------
 
   // Called every frame by the GameScene.
-  // speedFactor < 1 means slowed down. stopX is where to stop at the fence.
-  // blockX is how far it may walk without bumping the creature ahead.
+  // speedFactor < 1 means slowed down. stopX is where it stops (next to
+  // the plant it will munch). blockX is how far it may walk without
+  // bumping the creature ahead. Returns true when it reaches stopX.
   update(time, delta, speedFactor, stopX, blockX = -Infinity) {
-    if (this.mode !== 'walking' || this.frozen || this.pushing) return;
+    if (this.mode !== 'walking' || this.frozen || this.pushing || this.entering || this.jumping) return false;
     const newX = this.x - this.info.speed * speedFactor * delta / 1000;
     // never walk into the creature ahead (and never jump backwards either)
     this.x = Math.max(newX, Math.min(this.x, blockX));
 
     // Pumpkin Ghoul hops to a neighbouring lane every few seconds.
     if (this.info.hopEveryMs && !this.hopping && time >= this.nextHopAt &&
-        this.x < GAME_WIDTH - 100 && this.x > stopX + 150) {
+        this.x < GAME_WIDTH - 100 && this.x > LAYOUT.signFlipX + 150) {
       this.hop();
     }
 
     if (this.x <= stopX) {
       this.x = stopX;
-      this.arrive();
+      return true;
     }
+    return false;
   }
 
   hop() {
@@ -208,18 +308,107 @@ class Creature extends Phaser.GameObjects.Container {
     });
   }
 
-  // Reached the fence. No penalty: it just does a silly dance and waits.
+  // Ate its way through the whole lane and got to the end: a happy dance.
   arrive() {
     this.mode = 'waiting';
     this.idleTween.stop();
     this.art.angle = 0; this.art.y = 0;
     this.idleTween = this.scene.tweens.add({ targets: this.art, y: -12, angle: { from: -8, to: 8 }, duration: 350, yoyo: true, repeat: -1 });
-    this.say('Knock knock!');
+    this.say('We got in!');
+  }
+
+  // Wrong answer: a big hop toward the garden (toX can equal x: hop in place).
+  jumpForward(toX) {
+    const s = this.scene;
+    const baseY = laneY(this.lane);
+    this.jumping = true;
+    Sound.boing();
+    this.say('Boing!', '#ffcc80');
+    s.tweens.add({ targets: this, x: toX, duration: 450, ease: 'Sine.easeInOut' });
+    s.tweens.add({
+      targets: this, y: baseY - 40, duration: 225, yoyo: true, ease: 'Quad.easeOut',
+      onComplete: () => { this.y = baseY; this.jumping = false; },
+    });
+  }
+
+  // Back to walking after waiting, munching or being pushed.
+  resumeWalking() {
+    if (this.mode === 'dying' || this.mode === 'walking') return;
+    this.mode = 'walking';
+    this.food = null;
+    this.idleTween.stop();
+    this.idleTween = this.makeIdleTween();
+  }
+
+  // ---------- munching plants ----------
+
+  startMunch(plant) {
+    this.mode = 'munching';
+    this.food = plant;
+    this.nextMunchFx = 0;
+    this.idleTween.stop();
+    this.art.angle = 0; this.art.y = 0;
+    // lean forward and chomp
+    this.idleTween = this.scene.tweens.add({ targets: this.art, angle: { from: -14, to: -2 }, duration: 180, yoyo: true, repeat: -1 });
+    this.say('Munch munch!');
+  }
+
+  stopMunch() {
+    if (this.mode === 'munching') this.resumeWalking();
+  }
+
+  // ---------- plant powers ----------
+
+  isTrapped(time) { return this.trappedUntil > time; }
+
+  // A Tangle Vine ties it up: it can't walk or munch for a while.
+  trap(ms) {
+    const s = this.scene;
+    this.trappedUntil = s.time.now + ms;
+    if (!this.vines) {
+      const v = s.add.graphics();
+      v.lineStyle(6, 0x2e7d32);
+      for (let i = 0; i < 4; i++) v.strokeEllipse(0, -42 + i * 24, 78, 20);
+      v.fillStyle(0x66bb6a);
+      [[-36, -40], [36, -16], [-35, 8], [37, 32]].forEach(([x, y]) => v.fillEllipse(x, y, 16, 9));
+      v.setScale(0);
+      this.add(v);
+      this.vines = v;
+      s.tweens.add({ targets: v, scale: 1, duration: 250, ease: 'Back.easeOut' });
+    }
+    this.say('Tangled!', '#c5e1a5');
+  }
+
+  untangle() {
+    this.trappedUntil = 0;
+    if (!this.vines) return;
+    const v = this.vines;
+    this.vines = null;
+    this.scene.tweens.add({ targets: v, scale: 0, alpha: 0, duration: 250, onComplete: () => v.destroy() });
+  }
+
+  // Bit a Zing Pepper! Runs all the way back down the lane.
+  spicyRun(toX) {
+    const s = this.scene;
+    this.stopMunch();
+    this.untangle();
+    this.pushing = true;
+    this.say('SPICY! Hot hot hot!', '#ff8a65');
+    for (let i = 0; i < 6; i++) { // puffs of steam
+      const p = s.add.circle(this.x + Phaser.Math.Between(-20, 20), this.y - 50, Phaser.Math.Between(8, 14), 0xffffff, 0.8).setDepth(this.depth + 1);
+      s.tweens.add({ targets: p, y: p.y - 70, alpha: 0, scale: 2, delay: i * 80, duration: 700, onComplete: () => p.destroy() });
+    }
+    s.tweens.add({
+      targets: this, x: Math.max(this.x, toX), duration: 1300, ease: 'Quad.easeOut',
+      onComplete: () => { this.pushing = false; this.resumeWalking(); },
+    });
   }
 
   // A Bubble Bean traps it in a bubble and floats it back.
   bubbleBack(dist) {
     const s = this.scene;
+    this.stopMunch();
+    this.untangle();
     this.pushing = true;
     const bubble = s.add.graphics();
     bubble.fillStyle(0x81d4fa, 0.35); bubble.fillCircle(0, 0, 70);
@@ -235,11 +424,7 @@ class Creature extends Phaser.GameObjects.Container {
         bubble.destroy();
         Sound.pop();
         this.pushing = false;
-        if (this.mode === 'waiting') { // back to walking
-          this.mode = 'walking';
-          this.idleTween.stop();
-          this.idleTween = this.makeIdleTween();
-        }
+        this.resumeWalking();
       },
     });
   }
@@ -261,8 +446,35 @@ class Creature extends Phaser.GameObjects.Container {
       this.flyingBandage();
     } else if (this.typeKey === 'countula') {
       this.say(this.hp === 1 ? 'Bleh! One more!' : 'Bleh! Lucky guess!', '#e1bee7');
+      this.showDamage();
     } else {
       this.say('Ouch!');
+    }
+  }
+
+  // Redraw the creature to match how many hits it has taken
+  // (Count Countula gets more beat-up each time).
+  showDamage() {
+    const s = this.scene;
+    const old = this.art;
+    this.idleTween.stop();
+    s.tweens.killTweensOf(old);
+    if (old.stars) s.tweens.killTweensOf(old.stars);
+    this.art = Art[this.typeKey](s, this.info.hp - this.hp);
+    this.art.setScale(this.info.boss ? BOSS_SCALE : CREATURE_SCALE);
+    this.addAt(this.art, 0);
+    old.destroy();
+    for (let i = 0; i < 6; i++) { // a puff of dust
+      const p = s.add.circle(this.x + Phaser.Math.Between(-30, 30), this.y + Phaser.Math.Between(-60, 30), Phaser.Math.Between(8, 14), 0xdddddd, 0.8).setDepth(this.depth + 1);
+      s.tweens.add({ targets: p, scale: 2, alpha: 0, duration: 500, onComplete: () => p.destroy() });
+    }
+    // keep doing whatever it was doing
+    if (this.mode === 'munching') {
+      this.idleTween = s.tweens.add({ targets: this.art, angle: { from: -14, to: -2 }, duration: 180, yoyo: true, repeat: -1 });
+    } else if (this.mode === 'waiting') {
+      this.idleTween = s.tweens.add({ targets: this.art, y: -12, angle: { from: -8, to: 8 }, duration: 350, yoyo: true, repeat: -1 });
+    } else {
+      this.idleTween = this.makeIdleTween();
     }
   }
 
@@ -283,6 +495,7 @@ class Creature extends Phaser.GameObjects.Container {
     this.setTarget(false);
     s.tweens.killTweensOf(this);
     s.tweens.killTweensOf(this.art);
+    if (this.art.stars) s.tweens.killTweensOf(this.art.stars);
     s.tweens.killTweensOf(this.sign);
     this.sign.setVisible(false);
     const finish = () => { this.destroy(); if (onDone) onDone(); };
@@ -344,10 +557,10 @@ class Creature extends Phaser.GameObjects.Container {
     for (let i = 0; i < 9; i++) {
       const b = s.add.graphics().setPosition(this.x + Phaser.Math.Between(-15, 15), this.y + Phaser.Math.Between(-50, 10)).setDepth(this.depth);
       b.fillStyle(0xfaf8ef);
-      if (i === 0) { // the skull, still smiling
+      if (i === 0) { // the skull
         b.fillCircle(0, 0, 18);
         Art.eye(b, -6, -3, 6); Art.eye(b, 6, -3, 6);
-        Art.smile(b, 0, 3, 7, INK, 2);
+        Art.wobblyMouth(b, 0, 8, 12, INK, 2);
       } else {       // a bone
         b.fillRect(-12, -3, 24, 6);
         b.fillCircle(-12, -3, 4); b.fillCircle(-12, 3, 4); b.fillCircle(12, -3, 4); b.fillCircle(12, 3, 4);

@@ -1,30 +1,48 @@
 // =============================================================
-// levels.js - The list of levels.
+// levels.js - The rounds of a game.
 //
-// Each level says which kind of math problem to use and which
-// creatures come, in order. A boss (like Count Countula) waits
-// until the garden is clear before he shows up.
+// A game is 5 rounds in a row. The garden and your coins carry
+// over from round to round. Each round says which math problems
+// to use (see problems.js) and which creatures come, in order.
+// A boss (Count Countula) waits until the lawn is clear.
 //
-// Roadmap from SPEC.md:
-//   1. Counting to 10        <- built
-//   2. +1 and +2             (add problemType 'plusOneTwo' in problems.js)
-//   3. Sums to 10            (add problemType 'sumsTo10')
-//   4. Simple subtraction    (add problemType 'subtraction')
+// Testing shortcut: index.html?start=game&round=3 starts at round 3.
 // =============================================================
 
-const LEVELS = [
+const ROUNDS = [
   {
-    name: 'Counting Meadow',
-    problemType: 'counting',
-    startMax: 5,          // early creatures ask about 1-5 things...
-    endMax: 10,           // ...later ones go all the way to 10
-    spawnGapMs: 10000,    // a new creature every 10 seconds
+    name: 'Round 1\nLittle Sums',
+    problem: { type: 'add', max: 4 },                 // 1+1 up to 4+4
+    spawnGapMs: 9000,     // a new creature every 9 seconds
     maxOnScreen: 3,       // never more than 3 at once
-    creatures: [
-      'bonejangles', 'bonejangles', 'booBuddy', 'bonejangles',
-      'mummy', 'booBuddy', 'pumpkin', 'bonejangles',
-      'mummy', 'pumpkin', 'booBuddy', 'bonejangles',
-      'countula', // the boss is always last
-    ],
+    creatures: ['bonejangles', 'bonejangles', 'booBuddy', 'bonejangles', 'pumpkin'],
+  },
+  {
+    name: 'Round 2\nBig Sums',
+    problem: { type: 'add', max: 9, minTop: 5 },      // like 7+3, 8+9
+    spawnGapMs: 9000,
+    maxOnScreen: 3,
+    creatures: ['bonejangles', 'mummy', 'booBuddy', 'pumpkin', 'bonejangles', 'booBuddy'],
+  },
+  {
+    name: 'Round 3\nTake Away',
+    problem: { type: 'sub', min: 2, max: 10 },        // like 9-4, 10-7
+    spawnGapMs: 9000,
+    maxOnScreen: 3,
+    creatures: ['mummy', 'bonejangles', 'booBuddy', 'pumpkin', 'bonejangles', 'booBuddy'],
+  },
+  {
+    name: 'Round 4\nMix It Up',
+    problem: { type: 'mixed', add: { max: 9, minTop: 5 }, sub: { min: 10, max: 18, maxTake: 9 } }, // like 8+6, 15-7
+    spawnGapMs: 10000,
+    maxOnScreen: 3,
+    creatures: ['bonejangles', 'pumpkin', 'mummy', 'booBuddy', 'bonejangles', 'pumpkin'],
+  },
+  {
+    name: 'Round 5\nBoss Battle!',
+    problem: { type: 'mixed', add: { max: 9, minTop: 5 }, sub: { min: 10, max: 18, maxTake: 9 } },
+    spawnGapMs: 10000,
+    maxOnScreen: 3,
+    creatures: ['booBuddy', 'mummy', 'bonejangles', 'pumpkin', 'countula'], // the boss is always last
   },
 ];

@@ -14,7 +14,7 @@ class WinScene extends Phaser.Scene {
     // confetti
     const colors = [0xff6b6b, 0xf9c22e, 0x1dd1a1, 0x2ec4f1, 0xf368e0, 0xff9f43];
     for (let i = 0; i < 70; i++) {
-      const p = this.add.rectangle(Phaser.Math.Between(0, GAME_WIDTH), Phaser.Math.Between(-600, -20), 12, 18, Phaser.Utils.Array.GetRandom(colors));
+      const p = this.add.rectangle(Phaser.Math.Between(0, GAME_WIDTH), Phaser.Math.Between(-700, -150), 12, 18, Phaser.Utils.Array.GetRandom(colors));
       this.tweens.add({
         targets: p, y: GAME_HEIGHT + 40, angle: Phaser.Math.Between(180, 720),
         duration: Phaser.Math.Between(3000, 6000), repeat: -1, delay: Phaser.Math.Between(0, 2000),
@@ -49,7 +49,7 @@ class WinScene extends Phaser.Scene {
     const p2 = Art.tickleTulip(this).setPosition(1130, 600).setScale(1.8);
     [p1, p2].forEach(p => this.tweens.add({ targets: p, angle: { from: -10, to: 10 }, duration: 400, yoyo: true, repeat: -1 }));
 
-    makeButton(this, GAME_WIDTH / 2 - 170, 610, 'Play again', () => this.scene.start('Game', { level: data.level || 0 }),
+    makeButton(this, GAME_WIDTH / 2 - 170, 610, 'Play again', () => this.scene.start('Game', { round: 0 }),
       { w: 300, h: 100, color: 0x43a047, size: 44 });
     makeButton(this, GAME_WIDTH / 2 + 170, 610, 'Home', () => this.scene.start('Title'),
       { w: 240, h: 100, color: 0x29b6f6, size: 44 });

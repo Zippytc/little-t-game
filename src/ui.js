@@ -40,13 +40,17 @@ function makeButton(scene, x, y, label, onTap, opts = {}) {
 }
 
 // Sky and lawn used behind the title and win screens.
+// Those screens are laid out 720 tall; this centres them on the taller game
+// screen by moving the camera, and stretches the sky and lawn to fill it.
 function drawMeadow(scene) {
+  const pad = (GAME_HEIGHT - 720) / 2;
+  scene.cameras.main.setScroll(0, -pad);
   const g = scene.add.graphics();
   g.fillGradientStyle(0x7ccbff, 0x7ccbff, 0xd6f5ff, 0xd6f5ff, 1);
-  g.fillRect(0, 0, GAME_WIDTH, 480);
-  g.fillStyle(0x8bd15f); g.fillRect(0, 480, GAME_WIDTH, GAME_HEIGHT - 480);
+  g.fillRect(0, -pad, GAME_WIDTH, 480 + pad);
+  g.fillStyle(0x8bd15f); g.fillRect(0, 480, GAME_WIDTH, 240 + pad);
   g.fillStyle(0x7cc653);
-  for (let x = 0; x < GAME_WIDTH; x += 160) g.fillRect(x, 480, 80, GAME_HEIGHT - 480);
+  for (let x = 0; x < GAME_WIDTH; x += 160) g.fillRect(x, 480, 80, 240 + pad);
   // fluffy clouds
   g.fillStyle(0xffffff, 0.9);
   [[180, 90], [620, 60], [980, 120]].forEach(([x, y]) => {

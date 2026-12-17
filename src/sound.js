@@ -48,12 +48,22 @@ const Sound = {
   bubble() { this.tone(400, 0.3, { vol: 0.15, slideTo: 1200 }); },
   pop()    { this.tone(900, 0.06, { type: 'square', vol: 0.08 }); },
   rattle() { for (let i = 0; i < 6; i++) this.tone(700 + Math.random() * 500, 0.04, { type: 'square', vol: 0.05, delay: i * 0.06 }); },
+  munch()  { this.tone(160, 0.07, { type: 'square', vol: 0.06 }); this.tone(130, 0.07, { type: 'square', vol: 0.06, delay: 0.12 }); },
+  gulp()   { this.tone(500, 0.25, { type: 'triangle', vol: 0.18, slideTo: 120 }); },
+  vine()   { this.tone(300, 0.2, { type: 'sawtooth', vol: 0.07, slideTo: 1100 }); },
+  spicy()  { [700, 900, 1100, 1300].forEach((f, i) => this.tone(f, 0.1, { type: 'square', vol: 0.06, delay: i * 0.07 })); },
+  dig()    { this.tone(140, 0.12, { type: 'triangle', vol: 0.25 }); this.tone(260, 0.15, { type: 'triangle', vol: 0.15, delay: 0.12, slideTo: 520 }); },
   spawn()  { this.tone(392, 0.1, { type: 'triangle', vol: 0.1 }); this.tone(523, 0.12, { type: 'triangle', vol: 0.1, delay: 0.1 }); },
 
   // Counting along: each number plays the next note of a major scale.
   count(i) {
     const steps = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16];
     this.tone(523 * Math.pow(2, steps[i % steps.length] / 12), 0.2, { type: 'triangle', vol: 0.15 });
+  },
+
+  // Lost a round: a soft "uh-oh", going down. Not a buzzer.
+  uhOh() {
+    [523, 440, 392, 330].forEach((f, i) => this.tone(f, i === 3 ? 0.5 : 0.22, { type: 'triangle', vol: 0.16, delay: i * 0.22 }));
   },
 
   fanfare() {

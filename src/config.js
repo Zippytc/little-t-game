@@ -4,8 +4,8 @@
 // =============================================================
 
 const GAME_WIDTH = 1280;
-const GAME_HEIGHT = 720;
-const LANES = 3;
+const GAME_HEIGHT = 960;   // 4:3, a good fit for tablets
+const LANES = 5;
 
 // A clear, friendly font that every computer and tablet has.
 const FONT = '"Trebuchet MS", "Arial Rounded MT Bold", Arial, sans-serif';
@@ -13,14 +13,17 @@ const FONT = '"Trebuchet MS", "Arial Rounded MT Bold", Arial, sans-serif';
 // Where things sit on the screen (in pixels).
 const LAYOUT = {
   laneTop: 100,          // lanes start below the top bar
-  laneHeight: 170,       // 3 lanes x 170 = 510 tall
-  padTop: 610,           // the number buttons live below this line
-  fenceX: 300,           // the garden fence
-  slingerX: 90,          // column of Sprout Slingers (they launch veggies)
-  slotX: 210,            // column where bought plants go
-  spawnX: GAME_WIDTH + 130, // creatures start just off the right edge
-  stopX: 545,            // creatures stop here (their sign touches the fence)
+  laneHeight: 122,       // 5 lanes x 122 = 610 tall
+  shopTop: 710,          // the plant shop row lives below the lanes...
+  padTop: 800,           // ...and the two rows of number buttons below that
+  fenceX: 330,           // the garden fence
+  gardenCols: [70, 170, 265], // column 0 = Sprout Slinger, columns 1-2 = plants you buy
+  spawnX: GAME_WIDTH + 130,   // creatures start just off the right edge...
+  entryX: GAME_WIDTH - 60,    // ...and quickly slide in to here, ready to answer
+  signFlipX: 540,        // closer than this, a creature climbs into the garden and holds its sign behind it
   queueGap: 300,         // creatures in one lane stay this far apart (a sign + body)
+  signBehindGap: 110,    // extra room needed behind a creature whose sign is on its back
+  loseX: 10,             // a creature that gets all the way here (every plant in its lane eaten) wins the game
 };
 
 // The y position of the middle of a lane (0 = top lane).
@@ -29,7 +32,16 @@ function laneY(lane) {
 }
 
 // The sign each creature holds up with its math problem.
-const SIGN = { width: 210, height: 130, offsetX: -135, offsetY: -8 };
+// offsetX is negative = in front of the creature (it flips to behind in the garden).
+const SIGN = { width: 210, height: 130, scale: 0.85, offsetX: -120, offsetY: -4 };
+
+// The number buttons go from 0 up to this (two rows: 0-10 and 11-20).
+const PAD_MAX = 20;
+
+// How big things are drawn.
+const PLANT_SCALE = 1;
+const CREATURE_SCALE = 0.9;
+const BOSS_SCALE = 1.05;
 
 // Sunshine coins.
 const ECONOMY = {
@@ -37,11 +49,24 @@ const ECONOMY = {
   coinsPerCorrect: 10,
 };
 
-// How much creatures slow down.
-const SLOW = {
-  wrongAnswerFactor: 0.25, // after a wrong answer: 25% speed...
-  wrongAnswerMs: 7000,     // ...for 7 seconds
+// What happens after a wrong answer.
+const WRONG = {
+  jumpForward: 90,       // the creature hops this many pixels toward the garden
+  showHints: false,      // true = dots appear on the sign to count together (the old way)
 };
+
+// Creatures that reach the garden munch the plants in their lane.
+const MUNCH = {
+  reach: 55,           // a creature starts munching when it is this close to a plant
+  defaultMs: 5000,     // how long it takes to eat a plant (unless the plant says otherwise)
+};
+
+// The starter plant in every lane. It launches veggies on correct answers.
+// If it gets eaten, a new one grows back.
+const SLINGER = { name: 'Sprout Slinger', munchMs: 6000, regrowMs: 12000 };
+
+// The shovel digs up a plant and gives back part of its price.
+const SHOVEL = { refund: 0.5 };   // 0.5 = half the coins back
 
 // The silly visitors. speed = pixels per second, hp = correct answers needed.
 const CREATURE_TYPES = {
@@ -53,22 +78,44 @@ const CREATURE_TYPES = {
 };
 
 // Defender plants you can buy with sunshine coins.
+// power = the word on its shop card, tip = what it says when you pick it.
 const PLANT_TYPES = {
   tickleTulip: {
-    name: 'Tickle Tulip', cost: 20,
-    slowFactor: 0.5,               // creatures in this lane giggle and walk at half speed
+    name: 'Tickle Tulip', cost: 20, power: 'Slows',
+    tip: 'Tickles creatures in its lane so they walk slowly',
+    slowFactor: 0.5,               // creatures in this lane giggle and walk (and munch) at half speed
   },
   coinCabbage: {
-    name: 'Coin Cabbage', cost: 30,
+    name: 'Coin Cabbage', cost: 30, power: '+Coins',
+    tip: 'Burps up sunshine coins',
     coinEveryMs: 12000, coins: 5,  // burps up 5 coins every 12 seconds
   },
   bubbleBean: {
-    name: 'Bubble Bean', cost: 40,
+    name: 'Bubble Bean', cost: 40, power: 'Push back',
+    tip: 'Floats close creatures back down the lane',
     triggerX: 720,                 // when a creature gets this close...
     pushBack: 350,                 // ...float it this far back
     cooldownMs: 15000,             // then rest for 15 seconds
   },
+  tangleVine: {
+    name: 'Tangle Vine', cost: 35, power: 'Traps',
+    tip: 'Shoots a vine that ties up a creature',
+    rangeX: GAME_WIDTH - 120,      // reaches any creature that is on the screen in its lane
+    trapMs: 5000,                  // tied up for 5 seconds
+    cooldownMs: 12000,             // then rest for 12 seconds
+  },
+  sturdySpud: {
+    name: 'Sturdy Spud', cost: 25, power: 'Tough',
+    tip: 'Takes a very long time to munch',
+    munchMs: 25000,                // 25 seconds of munching (other plants: 5)
+  },
+  zingPepper: {
+    name: 'Zing Pepper', cost: 25, power: 'Spicy!',
+    tip: 'One bite and the creature runs all the way back',
+    munchMs: 600,                  // pops on the first bite
+    sendBackTo: GAME_WIDTH - 150,  // the creature runs back to here
+  },
 };
 
 // Cheers shown after a correct answer.
-const PRAISE = ['Great job!', 'You got it!', 'Super!', 'Awesome!', 'Yay!', 'Nice counting!', 'Wow!'];
+const PRAISE = ['Great job!', 'You got it!', 'Super!', 'Awesome!', 'Yay!', 'Math star!', 'Wow!'];
