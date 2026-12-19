@@ -22,6 +22,12 @@ class LoseScene extends Phaser.Scene {
       fontFamily: FONT, fontSize: '36px', fontStyle: 'bold', color: '#3e2723',
     }).setOrigin(0.5);
 
+    // Keep the score even if he stops here. (Trying again updates the same entry.)
+    Scores.add({ id: data.runId, score: data.lostScore, round, won: false });
+    this.add.text(GAME_WIDTH / 2, 338, `Score: ${data.lostScore || 0}`, {
+      fontFamily: FONT, fontSize: '34px', fontStyle: 'bold', color: '#ffffff', stroke: '#7e57c2', strokeThickness: 8,
+    }).setOrigin(0.5);
+
     // the creatures do a silly victory dance...
     const dancers = [
       Art.bonejangles(this).setPosition(900, 620).setScale(1.5),
@@ -37,8 +43,19 @@ class LoseScene extends Phaser.Scene {
 
     makeButton(this, GAME_WIDTH / 2 - 150, 430, 'Try again', () => this.scene.start('Game', {
       round: data.round || 0, coins: data.coins, plants: data.plants,
+      score: data.score, correct: data.correct, runId: data.runId,
     }), { w: 320, h: 110, color: 0xff8c1a, size: 52 });
     makeButton(this, GAME_WIDTH / 2 + 150, 430, 'Home', () => this.scene.start('Title'),
       { w: 220, h: 110, color: 0x29b6f6, size: 48 });
+
+    // On the high score list? He can add his name (or just try again).
+    const saved = Scores.find(data.runId);
+    if (saved && !saved.name) {
+      const add = makeButton(this, GAME_WIDTH / 2 - 25, 560, 'Add your name', () => askName(this, data.runId, name => {
+        if (!name) return;
+        add.destroy();
+        floatText(this, GAME_WIDTH / 2 - 25, 560, `Nice score, ${name}!`, { size: 40, color: '#fff176', hold: 1500 });
+      }), { w: 340, h: 84, color: 0x7e57c2, size: 38 });
+    }
   }
 }

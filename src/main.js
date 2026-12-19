@@ -11,7 +11,7 @@ const game = new Phaser.Game({
   // Scale to fit any screen (laptop or tablet), keeping the shape.
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 3 },
-  scene: [TitleScene, GameScene, WinScene, LoseScene],
+  scene: [TitleScene, GameScene, WinScene, LoseScene, ScoresScene, NameScene],
 });
 
 // Browsers only allow sound after the first tap or click.

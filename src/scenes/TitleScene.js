@@ -50,5 +50,7 @@ class TitleScene extends Phaser.Scene {
       this.scene.start('Game', { round: 0 });
     }, { w: 340, h: 120, color: 0xff8c1a, size: 68 });
     this.tweens.add({ targets: play, scale: 1.06, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+
+    makeButton(this, 655, 570, 'High Scores', () => this.scene.start('Scores'), { w: 280, h: 84, color: 0x7e57c2, size: 38 });
   }
 }

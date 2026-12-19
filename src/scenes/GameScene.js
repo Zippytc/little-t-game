@@ -15,7 +15,7 @@
 //      lane, one by one. Eaten Sprout Slingers grow back. If a creature
 //      eats every plant in its lane and walks off the left edge, you lose
 //      (and can try that round again).
-//   7. A game is 5 rounds (see levels.js). The garden and coins carry
+//   7. A game is 11 rounds (see levels.js). The garden and coins carry
 //      over from one round to the next.
 // =============================================================
 
@@ -23,12 +23,15 @@ class GameScene extends Phaser.Scene {
   constructor() { super('Game'); }
 
   // data.round = which round to start at. When retrying a lost round,
-  // data.coins and data.plants bring back what you had when it began.
+  // data.coins, plants, score and correct bring back what you had when it began.
   init(data) {
     data = data || {};
     this.roundIndex = Phaser.Math.Clamp(data.round || 0, 0, ROUNDS.length - 1);
     this.startCoins = data.coins != null ? data.coins : ECONOMY.startCoins;
     this.startPlants = data.plants || [];
+    this.score = data.score || 0;
+    this.startCorrect = data.correct || 0;
+    this.runId = data.runId || Date.now(); // one game = one place on the high score list
   }
 
   create() {
@@ -42,7 +45,7 @@ class GameScene extends Phaser.Scene {
     this.lastAnswer = null;
     this.finished = false;
     this.selected = null;      // a plant picked in the shop, 'shovel', or null
-    this.stats = { correct: 0, tries: 0, startedAt: this.time.now };
+    this.stats = { correct: this.startCorrect, tries: 0, startedAt: this.time.now };
 
     this.drawBackground();
     this.createShop();         // before the garden: planting refreshes the shop
@@ -60,6 +63,8 @@ class GameScene extends Phaser.Scene {
     // Remember the garden as it was, in case this round has to be tried again.
     this.roundStart = {
       coins: this.coins,
+      score: this.score,
+      correct: this.stats.correct,
       plants: this.plants.filter(p => p.key !== 'sproutSlinger').map(p => ({ key: p.key, lane: p.lane, col: p.col })),
     };
     this.spawnIndex = 0;       // next creature in the round's list
@@ -72,6 +77,11 @@ class GameScene extends Phaser.Scene {
 
   // Everyone in this round has been knocked out.
   roundComplete() {
+    const standing = this.plants.filter(p => p.key !== 'sproutSlinger').length;
+    if (standing) {
+      this.addScore(standing * SCORING.plantBonus);
+      floatText(this, GAME_WIDTH / 2 + 100, 560, `Plant bonus: +${standing * SCORING.plantBonus} points!`, { size: 36, color: '#e1bee7', hold: 1300 });
+    }
     if (this.roundIndex >= ROUNDS.length - 1) { this.finishLevel(); return; }
     Sound.fanfare();
     floatText(this, GAME_WIDTH / 2 + 100, 300, 'Round done!', { size: 48, color: '#fff176', hold: 900 });
@@ -130,7 +140,7 @@ class GameScene extends Phaser.Scene {
       LAYOUT.gardenCols.forEach((x, col) => {
         const y = laneY(lane);
 
-        // Markers for columns 1-2: a "+" while planting, a brown ring while digging.
+        // Markers for the columns you can plant in: a "+" while planting, a brown ring while digging.
         if (col > 0) {
           const m = this.add.container(x, y).setDepth(60).setVisible(false);
           const plus = this.add.container(0, 0);
@@ -157,6 +167,14 @@ class GameScene extends Phaser.Scene {
     this.coinIcon = Art.sunCoin(this, 24).setPosition(48, 50).setDepth(1000);
     this.coinText = this.add.text(84, 50, String(this.coins), {
       fontFamily: FONT, fontSize: '46px', fontStyle: 'bold', color: '#ffffff', stroke: '#c77800', strokeThickness: 7,
+    }).setOrigin(0, 0.5).setDepth(1000);
+
+    // Score (top right)
+    const star = this.add.graphics().setPosition(1072, 50).setDepth(1000);
+    star.fillStyle(0xffd23f); star.fillPoints(Art.starPoints(0, 0, 26, 12), true);
+    star.lineStyle(3, 0xe09b00); star.strokePoints(Art.starPoints(0, 0, 26, 12), true);
+    this.scoreText = this.add.text(1108, 50, String(this.score), {
+      fontFamily: FONT, fontSize: '46px', fontStyle: 'bold', color: '#ffffff', stroke: '#7e57c2', strokeThickness: 7,
     }).setOrigin(0, 0.5).setDepth(1000);
 
     // The big question (top middle). Tap it to hear it again.
@@ -206,7 +224,7 @@ class GameScene extends Phaser.Scene {
   createShop() {
     this.shopCards = {};
     const keys = [...Object.keys(PLANT_TYPES), 'shovel'];
-    const w = 164, h = 82, gap = 10;
+    const w = 149, h = 82, gap = 8;
     const total = keys.length * w + (keys.length - 1) * gap;
     const startX = (GAME_WIDTH - total) / 2 + w / 2;
     const y = (LAYOUT.shopTop + LAYOUT.padTop) / 2 + 2;
@@ -215,9 +233,9 @@ class GameScene extends Phaser.Scene {
       const c = this.add.container(startX + i * (w + gap), y).setDepth(1000);
       const bg = this.add.graphics();
       const isShovel = key === 'shovel';
-      const icon = (isShovel ? Art.shovel(this) : Art[key](this)).setScale(0.5).setPosition(-56, isShovel ? 0 : -2);
-      const label = this.add.text(30, -17, isShovel ? 'Shovel' : PLANT_TYPES[key].power, {
-        fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#2e7d32',
+      const icon = (isShovel ? Art.shovel(this) : Art[key](this)).setScale(0.5).setPosition(-48, isShovel ? 0 : -2);
+      const label = this.add.text(25, -17, isShovel ? 'Shovel' : PLANT_TYPES[key].power, {
+        fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: '#2e7d32',
       }).setOrigin(0.5);
       const parts = [bg, icon, label];
       if (isShovel) {
@@ -318,6 +336,11 @@ class GameScene extends Phaser.Scene {
   // =============================================================
   // Coins and the shop
   // =============================================================
+
+  addScore(points) {
+    this.score += points;
+    this.scoreText.setText(String(this.score));
+  }
 
   setCoins(n) {
     this.coins = n;
@@ -432,8 +455,8 @@ class GameScene extends Phaser.Scene {
     if (key === 'tickleTulip') {
       this.tweens.add({ targets: art.feather, angle: { from: -25, to: 25 }, duration: 250, yoyo: true, repeat: -1 });
     }
-    if (key === 'coinCabbage') {
-      plant.timer = this.time.addEvent({ delay: info.coinEveryMs, loop: true, callback: () => this.cabbageBurp(plant) });
+    if (info.coinEveryMs) { // Coin Cabbage and Sunny Sunflower
+      plant.timer = this.time.addEvent({ delay: info.coinEveryMs, loop: true, callback: () => this.makeCoins(plant) });
     }
 
     this.plants.push(plant);
@@ -479,11 +502,12 @@ class GameScene extends Phaser.Scene {
     });
   }
 
-  cabbageBurp(plant) {
+  // Coin Cabbage and Sunny Sunflower make coins every so often.
+  makeCoins(plant) {
     if (this.finished || !plant.alive) return;
     this.tweens.add({ targets: plant.art, scaleX: PLANT_SCALE * 0.9, duration: 120, yoyo: true });
-    floatText(this, plant.x, plant.art.y - 60, 'Burp!', { size: 24, color: '#c5e1a5' });
-    this.earnCoins(PLANT_TYPES.coinCabbage.coins, plant.x, plant.art.y - 40);
+    floatText(this, plant.x, plant.art.y - 60, plant.info.coinWord, { size: 24, color: '#c5e1a5' });
+    this.earnCoins(plant.info.coins, plant.x, plant.art.y - 40);
   }
 
   // Bubble Beans and Tangle Vines use their powers when a creature is in range.
@@ -679,8 +703,8 @@ class GameScene extends Phaser.Scene {
       if (this.creatures.length > 0) return; // boss waits for an empty lawn
       if (!this.bossAnnounced) {
         this.bossAnnounced = true;
-        this.banner('Here comes\nCount Countula!');
-        Speech.say('Here comes Count Countula!');
+        this.banner(`Here comes\n${CREATURE_TYPES[key].name}!`);
+        Speech.say(`Here comes ${CREATURE_TYPES[key].name}!`);
         this.nextSpawnAt = time + 2500;
         return;
       }
@@ -717,8 +741,16 @@ class GameScene extends Phaser.Scene {
     Sound.tap();
     if (this.busy || !this.target || this.finished) return;
     this.stats.tries++;
-    if (n === this.target.problem.answer) this.onCorrect();
-    else this.onWrong(button);
+    const problem = this.target.problem;
+    const firstTry = !problem.tried;
+    MathLog.record(problem, n); // remembers the most missed ones
+    problem.tried = true;
+    if (n === problem.answer) {
+      this.addScore(SCORING.correct + (firstTry ? SCORING.firstTry : 0));
+      this.onCorrect();
+    } else {
+      this.onWrong(button);
+    }
   }
 
   onCorrect() {
@@ -736,7 +768,7 @@ class GameScene extends Phaser.Scene {
         this.target = null;
         c.knockout(() => Phaser.Utils.Array.Remove(this.creatures, c));
       } else {
-        // Needs more answers (Mummy Wobbler, Count Countula): new problem, same creature.
+        // Needs more answers (Mummy Wobbler and the bosses): new problem, same creature.
         c.wobbleHit();
         c.setProblem(this.makeProblem(c));
         c.frozen = false;
@@ -884,6 +916,10 @@ class GameScene extends Phaser.Scene {
       round: this.roundIndex,
       coins: this.roundStart.coins,
       plants: this.roundStart.plants,
+      score: this.roundStart.score,     // where the score goes back to
+      correct: this.roundStart.correct,
+      lostScore: this.score,            // what he had when the round was lost
+      runId: this.runId,
     }));
   }
 
@@ -895,6 +931,8 @@ class GameScene extends Phaser.Scene {
     this.time.delayedCall(1800, () => this.scene.start('Win', {
       correct: this.stats.correct,
       coins: this.coins,
+      score: this.score,
+      runId: this.runId,
       seconds: Math.round((this.time.now - this.stats.startedAt) / 1000),
     }));
   }

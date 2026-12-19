@@ -233,7 +233,7 @@ class Creature extends Phaser.GameObjects.Container {
     }
 
     let t = 300 + n * 40;
-    let toCount = dots;
+    let toCount = p.missing ? dots.slice(p.a) : dots; // 6 + ? = 13: count only the second lot
     if (p.op === '-') { // take away the last b dots, one by one
       for (let k = 0; k < p.b; k++) {
         const d = dots[n - 1 - k];
@@ -247,7 +247,7 @@ class Creature extends Phaser.GameObjects.Container {
         });
       }
       t += p.b * 350 + 300;
-      toCount = dots.slice(0, n - p.b);
+      toCount = p.missing ? dots.slice(n - p.b) : dots.slice(0, n - p.b); // 14 - ? = 8: count the crossed-out ones
     }
 
     if (!toCount.length) { // everything was taken away: zero is left
@@ -444,8 +444,12 @@ class Creature extends Phaser.GameObjects.Container {
     if (this.typeKey === 'mummy') {
       this.say('Oops! My bandages!');
       this.flyingBandage();
-    } else if (this.typeKey === 'countula') {
-      this.say(this.hp === 1 ? 'Bleh! One more!' : 'Bleh! Lucky guess!', '#e1bee7');
+    } else if (this.info.boss) {
+      const words = { // what each boss says with this many hits left
+        countula: { 4: 'Bleh! Lucky guess!', 3: 'My hair! Bleh!', 2: 'Ooh, so dizzy!', 1: 'Bleh! One more!' },
+        baronButton: { 5: 'My stuffing!', 4: 'My lovely hat!', 3: 'My button!', 2: 'That tickles!', 1: 'One more? Uh-oh!' },
+      };
+      this.say((words[this.typeKey] || {})[this.hp] || 'Ouch!', '#e1bee7');
       this.showDamage();
     } else {
       this.say('Ouch!');
@@ -453,7 +457,7 @@ class Creature extends Phaser.GameObjects.Container {
   }
 
   // Redraw the creature to match how many hits it has taken
-  // (Count Countula gets more beat-up each time).
+  // (the bosses get more beat-up each time).
   showDamage() {
     const s = this.scene;
     const old = this.art;
@@ -542,6 +546,20 @@ class Creature extends Phaser.GameObjects.Container {
             finish();
           },
         });
+        break;
+
+      case 'baronButton': // comes unstuffed: fluff and buttons everywhere
+        this.say('I need a nap! Bye-bye!', '#ffe0b2');
+        Sound.poof();
+        for (let i = 0; i < 18; i++) {
+          const color = i % 3 ? 0xffffff : Phaser.Utils.Array.GetRandom([0xe53935, 0x29b6f6, 0xffca28]);
+          const p = s.add.circle(this.x, this.y - 20, i % 3 ? Phaser.Math.Between(12, 22) : 9, color, 0.95).setDepth(this.depth + 1);
+          s.tweens.add({
+            targets: p, x: p.x + Phaser.Math.Between(-130, 60), y: p.y + Phaser.Math.Between(-110, 70), alpha: 0,
+            delay: i * 25, duration: 1100, ease: 'Quad.easeOut', onComplete: () => p.destroy(),
+          });
+        }
+        s.tweens.add({ targets: this.art, scaleY: 0.05, y: 45, duration: 900, ease: 'Bounce.easeOut', onComplete: finish });
         break;
 
       default:

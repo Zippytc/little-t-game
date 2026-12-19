@@ -207,14 +207,16 @@ const Art = {
     return c;
   },
 
-  // damage = how many times he's been hit (0, 1 or 2). He looks more
-  // beat-up each time: cartoon bandages, a ragged cape, dizzy stars.
+  // damage = how many times he's been hit (0 to 4). Each hit adds to the last:
+  //   1: bandages on his head, crooked bow tie    2: messy hair, floppy collar
+  //   3: one dizzy eye, a lost fang               4: both eyes dizzy, stars
+  // ...and his cape gets more ragged every time. All cartoon, never scary.
   countula(scene, damage = 0) {
     const c = scene.add.container(0, 0);
     const g = scene.add.graphics(); c.add(g);
 
     // big swishy cape: its bottom edge gets more ragged with each hit
-    const rag = [0, 9, 17][Math.min(damage, 2)];
+    const rag = [0, 6, 11, 16, 22][Math.min(damage, 4)];
     const hem = (w, y) => {
       const pts = [];
       for (let i = 0; i <= 6; i++) pts.push({ x: w - (2 * w * i) / 6, y: y - (i % 2 ? rag : 0) });
@@ -230,7 +232,7 @@ const Art = {
     g.fillStyle(0x222233); g.fillRoundedRect(-20, -30, 40, 72, 10);
     g.fillStyle(0xffffff); g.fillTriangle(-10, -30, 10, -30, 0, -2);
     // bow tie, crooked after a hit
-    const tilt = damage * 0.4, cos = Math.cos(tilt), sin = Math.sin(tilt);
+    const tilt = damage * 0.25, cos = Math.cos(tilt), sin = Math.sin(tilt);
     const r = (x, y) => [x * cos - y * sin, -24 + x * sin + y * cos]; // rotate around the knot
     g.fillStyle(0xff4d6d);
     g.fillTriangle(...r(0, 0), ...r(-12, -7), ...r(-12, 7));
@@ -248,31 +250,30 @@ const Art = {
       g.fillTriangle(-4, -81, 6, -81, 2, -96);
       g.fillTriangle(10, -78, 19, -73, 22, -89);
     }
-    Art.eye(g, -9, -51, 7);
-    if (damage >= 2) { // one dizzy, swirly eye
-      g.fillStyle(0xffffff); g.fillCircle(9, -51, 7);
-      g.lineStyle(2, INK); g.strokeCircle(9, -51, 7);
+    const dizzyEye = (x) => { // a swirly one
+      g.fillStyle(0xffffff); g.fillCircle(x, -51, 7);
+      g.lineStyle(2, INK); g.strokeCircle(x, -51, 7);
       g.beginPath();
       for (let i = 0; i <= 20; i++) {
         const a = i * 0.6, rr = i * 0.3;
-        if (i === 0) g.moveTo(9, -51); else g.lineTo(9 + Math.cos(a) * rr, -51 + Math.sin(a) * rr);
+        if (i === 0) g.moveTo(x, -51); else g.lineTo(x + Math.cos(a) * rr, -51 + Math.sin(a) * rr);
       }
       g.strokePath();
-    } else {
-      Art.eye(g, 9, -51, 7);
-    }
+    };
+    if (damage >= 4) dizzyEye(-9); else Art.eye(g, -9, -51, 7);
+    if (damage >= 3) dizzyEye(9); else Art.eye(g, 9, -51, 7);
     g.fillStyle(0xffb3c6); g.fillCircle(-16, -42, 4); g.fillCircle(16, -42, 4);
     Art.wobblyMouth(g, 0, -41, 16, INK, 2.5);
     g.fillStyle(0xffffff);
     g.fillTriangle(-7, -39, -3, -39, -5, -33);                      // fang
-    if (damage < 2) g.fillTriangle(3, -39, 7, -39, 5, -33);         // the other fang (lost after 2 hits)
+    if (damage < 3) g.fillTriangle(3, -39, 7, -39, 5, -33);         // the other fang (lost after 3 hits)
 
     // smudges
     if (damage >= 1) {
       g.fillStyle(0x555566, 0.45);
       g.fillEllipse(-14, -60, 10, 6); g.fillEllipse(10, 14, 14, 8);
     }
-    if (damage >= 2) {
+    if (damage >= 3) {
       g.fillStyle(0x555566, 0.45);
       g.fillEllipse(14, -44, 9, 5); g.fillEllipse(-30, 30, 16, 8); g.fillEllipse(32, 10, 12, 7);
     }
@@ -286,19 +287,104 @@ const Art = {
       c.add(p);
     };
     if (damage >= 1) { plaster(9, -68, 40); plaster(9, -68, -40); }
-    if (damage >= 2) { plaster(-13, -46, 15); plaster(-6, 12, -25); }
+    if (damage >= 2) plaster(-6, 12, -25);
+    if (damage >= 3) plaster(-13, -40, 15);
+    if (damage >= 4) { plaster(8, 28, 35); plaster(-12, -70, -20); }
 
-    // dizzy stars circling his head
-    if (damage >= 2) {
-      const stars = scene.add.graphics().setPosition(0, -82);
-      for (let i = 0; i < 3; i++) {
-        const a = (i * Math.PI * 2) / 3;
-        stars.fillStyle(0xffd23f);
-        stars.fillPoints(Art.starPoints(Math.cos(a) * 24, Math.sin(a) * 8, 7, 3), true);
+    if (damage >= 4) Art.dizzyStars(scene, c);
+    return c;
+  },
+
+  // Stars circling a dizzy boss's head.
+  dizzyStars(scene, c) {
+    const stars = scene.add.graphics().setPosition(0, -82);
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI * 2) / 3;
+      stars.fillStyle(0xffd23f);
+      stars.fillPoints(Art.starPoints(Math.cos(a) * 24, Math.sin(a) * 8, 7, 3), true);
+    }
+    c.add(stars);
+    c.stars = stars;
+    scene.tweens.add({ targets: stars, angle: 360, duration: 1600, repeat: -1 });
+  },
+
+  // The final boss: a big patchwork rag doll with button eyes and a top hat.
+  // damage = how many times he's been hit (0 to 5). Each hit adds to the last:
+  //   1: stuffing at his shoulder    2: hat squashed sideways
+  //   3: one button eye hangs loose  4: tummy patch comes open
+  //   5: hat gone, dizzy stars
+  baronButton(scene, damage = 0) {
+    const c = scene.add.container(0, 0);
+    const g = scene.add.graphics(); c.add(g);
+    const CLOTH = 0xe0b87a, SEAM = 0x8d6238;
+    const fluff = (x, y, r) => { // a puff of stuffing
+      g.fillStyle(0xd5dde3); g.fillCircle(x, y + 2, r); g.fillCircle(x - r, y + 4, r * 0.75); g.fillCircle(x + r, y + 3, r * 0.75);
+      g.fillStyle(0xffffff); g.fillCircle(x, y, r); g.fillCircle(x - r, y + 2, r * 0.7); g.fillCircle(x + r, y + 1, r * 0.7);
+    };
+    const stitches = (x1, y1, x2, y2, n) => { // little dashes across a line
+      g.lineStyle(2, SEAM); g.lineBetween(x1, y1, x2, y2);
+      const len = Math.hypot(x2 - x1, y2 - y1), nx = -(y2 - y1) / len * 4, ny = (x2 - x1) / len * 4;
+      for (let i = 1; i <= n; i++) {
+        const x = x1 + (x2 - x1) * i / (n + 1), y = y1 + (y2 - y1) * i / (n + 1);
+        g.lineBetween(x - nx, y - ny, x + nx, y + ny);
       }
-      c.add(stars);
-      c.stars = stars;
-      scene.tweens.add({ targets: stars, angle: 360, duration: 1600, repeat: -1 });
+    };
+    const button = (x, y, r, color) => {
+      g.fillStyle(color); g.fillCircle(x, y, r);
+      g.lineStyle(2, INK); g.strokeCircle(x, y, r);
+      g.fillStyle(INK);
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([i, j]) => g.fillCircle(x + i * r * 0.32, y + j * r * 0.32, r * 0.16));
+    };
+
+    // stripy legs and big shoes
+    [-14, 14].forEach(x => {
+      g.fillStyle(0xffffff); g.fillRect(x - 7, 28, 14, 20);
+      g.fillStyle(0xe53935); g.fillRect(x - 7, 31, 14, 5); g.fillRect(x - 7, 41, 14, 5);
+      g.fillStyle(0x4e342e); g.fillEllipse(x - 4, 50, 26, 10);
+    });
+    // floppy arms
+    g.lineStyle(15, SEAM); g.lineBetween(-28, -16, -48, 8); g.lineBetween(28, -16, 46, 12);
+    g.lineStyle(12, CLOTH); g.lineBetween(-28, -16, -48, 8); g.lineBetween(28, -16, 46, 12);
+    g.fillStyle(CLOTH); g.fillCircle(-49, 9, 8); g.fillCircle(47, 14, 8);
+    // body, with patches
+    g.fillStyle(SEAM); g.fillRoundedRect(-34, -32, 68, 68, 18);
+    g.fillStyle(CLOTH); g.fillRoundedRect(-32, -30, 64, 64, 16);
+    g.fillStyle(0x5c9ded); g.fillRect(-29, -8, 24, 24);
+    g.fillStyle(0xf06292); g.fillRect(6, 8, 22, 22);
+    if (damage >= 4) {
+      fluff(-17, 4, 10);
+      g.fillStyle(0x5c9ded); g.fillTriangle(-29, 16, -5, 16, -32, 30); // the flap hangs down
+    } else {
+      stitches(-29, -8, -5, -8, 3); stitches(-29, 16, -5, 16, 3); stitches(-5, -8, -5, 16, 3);
+    }
+    stitches(6, 8, 28, 8, 3); stitches(6, 8, 6, 30, 3);
+    button(10, -14, 6, 0xffca28);
+    if (damage >= 1) fluff(30, -22, 9);
+
+    // head
+    g.fillStyle(SEAM); g.fillCircle(0, -52, 28);
+    g.fillStyle(CLOTH); g.fillCircle(0, -52, 26);
+    g.fillStyle(0xffab91); g.fillCircle(-17, -42, 5); g.fillCircle(17, -42, 5);
+    button(-10, -55, 8, 0x29b6f6);
+    if (damage >= 3) { // dangling on its thread
+      g.lineStyle(2, INK); g.lineBetween(10, -57, 15, -34);
+      g.lineBetween(6, -59, 14, -53); g.lineBetween(14, -59, 6, -53);
+      button(15, -32, 8, 0x66bb6a);
+    } else {
+      button(10, -55, 8, 0x66bb6a);
+    }
+    stitches(-12, -38, 8, -38, 4); // a stitched-up mouth
+
+    // top hat (its own graphics so it can tip over)
+    if (damage < 5) {
+      const hat = scene.add.graphics().setPosition(0, -74);
+      hat.fillStyle(0x4a2c6b); hat.fillRect(-17, -24, 34, 26); hat.fillEllipse(0, 2, 56, 11);
+      hat.fillStyle(0xffca28); hat.fillRect(-17, -7, 34, 6);
+      if (damage >= 2) hat.setPosition(9, -73).setAngle(24).setScale(1, 0.7);
+      c.add(hat);
+    } else {
+      fluff(0, -78, 9);
+      Art.dizzyStars(scene, c);
     }
     return c;
   },
@@ -362,6 +448,31 @@ const Art = {
     // a shiny coin on top
     g.fillStyle(0xffd23f); g.fillCircle(0, -44, 8);
     g.lineStyle(2, 0xe09b00); g.strokeCircle(0, -44, 8);
+    return c;
+  },
+
+  // A cool flower in sunglasses. It makes lots of coins.
+  sunnySunflower(scene) {
+    const c = scene.add.container(0, 0);
+    const g = scene.add.graphics(); c.add(g);
+    Art.pot(g);
+    g.lineStyle(7, 0x3c8d2f); g.lineBetween(0, 26, 0, 0);
+    g.fillStyle(0x58b947); g.fillEllipse(-15, 14, 24, 11); g.fillEllipse(15, 10, 24, 11);
+    // two rings of petals
+    [[0xf57c00, 29, 9, 0], [0xffc928, 25, 9, Math.PI / 10]].forEach(([color, dist, r, turn]) => {
+      g.fillStyle(color);
+      for (let i = 0; i < 10; i++) {
+        const a = turn + (i * Math.PI) / 5;
+        g.fillCircle(Math.cos(a) * dist, -22 + Math.sin(a) * dist, r);
+      }
+    });
+    // face
+    g.fillStyle(0x8d5524); g.fillCircle(0, -22, 22);
+    g.fillStyle(0xb9783f); g.fillCircle(0, -22, 19);
+    // sunglasses
+    g.fillStyle(INK); g.fillRoundedRect(-17, -32, 16, 12, 5); g.fillRoundedRect(2, -32, 16, 12, 5); g.fillRect(-4, -30, 8, 3);
+    g.fillStyle(0x81d4fa); g.fillRect(-13, -29, 5, 3); g.fillRect(6, -29, 5, 3);
+    Art.smile(g, 1, -17, 8);
     return c;
   },
 

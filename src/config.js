@@ -16,11 +16,11 @@ const LAYOUT = {
   laneHeight: 122,       // 5 lanes x 122 = 610 tall
   shopTop: 710,          // the plant shop row lives below the lanes...
   padTop: 800,           // ...and the two rows of number buttons below that
-  fenceX: 330,           // the garden fence
-  gardenCols: [70, 170, 265], // column 0 = Sprout Slinger, columns 1-2 = plants you buy
+  fenceX: 425,           // the garden fence
+  gardenCols: [70, 170, 265, 360], // column 0 = Sprout Slinger, columns 1-3 = plants you buy
   spawnX: GAME_WIDTH + 130,   // creatures start just off the right edge...
   entryX: GAME_WIDTH - 60,    // ...and quickly slide in to here, ready to answer
-  signFlipX: 540,        // closer than this, a creature climbs into the garden and holds its sign behind it
+  signFlipX: 635,        // closer than this, a creature climbs into the garden and holds its sign behind it
   queueGap: 300,         // creatures in one lane stay this far apart (a sign + body)
   signBehindGap: 110,    // extra room needed behind a creature whose sign is on its back
   loseX: 10,             // a creature that gets all the way here (every plant in its lane eaten) wins the game
@@ -49,6 +49,15 @@ const ECONOMY = {
   coinsPerCorrect: 10,
 };
 
+// Points for the high score list. Unlike coins, points are never spent.
+// Trying a lost round again puts the score back to what it was when the round began.
+const SCORING = {
+  correct: 10,           // every right answer
+  firstTry: 5,           // extra if it was right the first time
+  plantBonus: 5,         // end of a round: for every plant you bought that is still standing
+  keepTop: 5,            // how many games stay on the high score list
+};
+
 // What happens after a wrong answer.
 const WRONG = {
   jumpForward: 90,       // the creature hops this many pixels toward the garden
@@ -74,7 +83,8 @@ const CREATURE_TYPES = {
   mummy:       { name: 'Mummy Wobbler',  speed: 16, hp: 2 },
   booBuddy:    { name: 'Boo Buddy',      speed: 42, hp: 1 },
   pumpkin:     { name: 'Pumpkin Ghoul',  speed: 24, hp: 1, hopEveryMs: 5000 },
-  countula:    { name: 'Count Countula', speed: 14, hp: 3, boss: true },
+  countula:    { name: 'Count Countula', speed: 14, hp: 5, boss: true },
+  baronButton: { name: 'Baron Button',   speed: 14, hp: 6, boss: true },
 };
 
 // Defender plants you can buy with sunshine coins.
@@ -89,11 +99,18 @@ const PLANT_TYPES = {
     name: 'Coin Cabbage', cost: 30, power: '+Coins',
     tip: 'Burps up sunshine coins',
     coinEveryMs: 12000, coins: 5,  // burps up 5 coins every 12 seconds
+    coinWord: 'Burp!',
+  },
+  sunnySunflower: {
+    name: 'Sunny Sunflower', cost: 50, power: 'Sunny',
+    tip: 'Soaks up the sun and makes lots of coins',
+    coinEveryMs: 20000, coins: 15, // shines out 15 coins every 20 seconds
+    coinWord: 'Shine!',
   },
   bubbleBean: {
     name: 'Bubble Bean', cost: 40, power: 'Push back',
     tip: 'Floats close creatures back down the lane',
-    triggerX: 720,                 // when a creature gets this close...
+    triggerX: 815,                 // when a creature gets this close...
     pushBack: 350,                 // ...float it this far back
     cooldownMs: 15000,             // then rest for 15 seconds
   },

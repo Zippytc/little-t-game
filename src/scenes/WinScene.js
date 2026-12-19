@@ -38,11 +38,18 @@ class WinScene extends Phaser.Scene {
 
     // how it went
     const mins = Math.floor((data.seconds || 0) / 60), secs = String((data.seconds || 0) % 60).padStart(2, '0');
-    const style = { fontFamily: FONT, fontSize: '34px', fontStyle: 'bold', color: '#3e2723' };
-    this.add.text(GAME_WIDTH / 2, 410, `Correct answers: ${data.correct || 0}`, style).setOrigin(0.5);
-    const coinLine = this.add.text(GAME_WIDTH / 2 + 20, 455, `Sunshine coins: ${data.coins || 0}`, style).setOrigin(0.5);
-    Art.sunCoin(this, 16).setPosition(coinLine.x - coinLine.width / 2 - 28, 455);
-    this.add.text(GAME_WIDTH / 2, 500, `Time: ${mins}:${secs}`, style).setOrigin(0.5);
+    const style = { fontFamily: FONT, fontSize: '32px', fontStyle: 'bold', color: '#3e2723' };
+    const isBest = Scores.add({ id: data.runId, score: data.score, round: ROUNDS.length, won: true });
+    this.add.text(GAME_WIDTH / 2, 405, `Score: ${data.score || 0}` + (isBest ? '  New high score!' : ''), {
+      fontFamily: FONT, fontSize: '46px', fontStyle: 'bold', color: '#ffffff', stroke: '#7e57c2', strokeThickness: 10,
+    }).setOrigin(0.5);
+    // On the high score list? Ask for a name, once the stars have popped in.
+    const saved = Scores.find(data.runId);
+    if (saved && !saved.name) this.time.delayedCall(2500, () => askName(this, data.runId));
+    this.add.text(GAME_WIDTH / 2, 452, `Correct answers: ${data.correct || 0}`, style).setOrigin(0.5);
+    const coinLine = this.add.text(GAME_WIDTH / 2 + 20, 491, `Sunshine coins: ${data.coins || 0}`, style).setOrigin(0.5);
+    Art.sunCoin(this, 16).setPosition(coinLine.x - coinLine.width / 2 - 28, 491);
+    this.add.text(GAME_WIDTH / 2, 530, `Time: ${mins}:${secs}`, style).setOrigin(0.5);
 
     // the plants do a happy dance
     const p1 = Art.sproutSlinger(this).setPosition(150, 600).setScale(1.8);
