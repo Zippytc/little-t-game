@@ -323,15 +323,16 @@ class Creature extends Phaser.GameObjects.Container {
   }
 
   // Wrong answer: a big hop toward the garden (toX can equal x: hop in place).
-  jumpForward(toX) {
+  // times = wrong answers in a row: more means a higher hop.
+  jumpForward(toX, times = 1) {
     const s = this.scene;
     const baseY = laneY(this.lane);
     this.jumping = true;
     Sound.boing();
-    this.say('Boing!', '#ffcc80');
+    this.say(times > 1 ? `Boing x${times}!` : 'Boing!', '#ffcc80');
     s.tweens.add({ targets: this, x: toX, duration: 450, ease: 'Sine.easeInOut' });
     s.tweens.add({
-      targets: this, y: baseY - 40, duration: 225, yoyo: true, ease: 'Quad.easeOut',
+      targets: this, y: baseY - Math.min(40 * times, 120), duration: 225, yoyo: true, ease: 'Quad.easeOut',
       onComplete: () => { this.y = baseY; this.jumping = false; },
     });
   }

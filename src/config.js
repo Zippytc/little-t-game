@@ -61,6 +61,7 @@ const SCORING = {
 // What happens after a wrong answer.
 const WRONG = {
   jumpForward: 90,       // the creature hops this many pixels toward the garden
+                         // (2 wrong in a row: 2x as far, 3 in a row: 3x... a right answer resets it)
   showHints: false,      // true = dots appear on the sign to count together (the old way)
 };
 

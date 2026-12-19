@@ -45,6 +45,7 @@ class GameScene extends Phaser.Scene {
     this.busy = false;         // true while a veggie is in the air
     this.lastLane = -1;
     this.lastAnswer = null;
+    this.wrongInARow = 0;      // each one makes the next hop longer
     this.finished = false;
     this.selected = null;      // a plant picked in the shop, 'shovel', or null
     this.stats = { correct: this.startCorrect, tries: 0, startedAt: this.time.now - this.startSeconds * 1000 };
@@ -806,6 +807,7 @@ class GameScene extends Phaser.Scene {
     this.busy = true;
     c.frozen = true;
     this.stats.correct++;
+    this.wrongInARow = 0;
     Sound.correct();
     floatText(this, c.signX(), c.y - 85, Phaser.Utils.Array.GetRandom(PRAISE), { size: 36, color: '#fff176' });
     this.earnCoins(ECONOMY.coinsPerCorrect, c.signX(), c.y - 20);
@@ -839,14 +841,15 @@ class GameScene extends Phaser.Scene {
       floatText(this, c.signX(), c.y - 85, 'Try again!', { size: 30, color: '#ffffff', hold: 800 });
     }
 
-    if (c.hopping || c.jumping) return; // already in the air
+    if (c.hopping || c.jumping) return; // already in the air (so a double tap doesn't count twice)
+    this.wrongInARow++;
     // How far can it hop? Not past the plant it would munch, or the creature ahead.
     let toX = c.x;
     if (c.mode === 'walking' && !c.entering && !c.pushing && !c.isHeld(this.time.now)) {
       const stopX = this.stopXFor(this.nextPlant(c));
-      toX = Math.min(c.x, Math.max(c.x - WRONG.jumpForward, stopX, this.blockX(c)));
+      toX = Math.min(c.x, Math.max(c.x - WRONG.jumpForward * this.wrongInARow, stopX, this.blockX(c)));
     }
-    c.jumpForward(toX); // (munching, tied up or sliding in: it hops in place)
+    c.jumpForward(toX, this.wrongInARow); // (munching, tied up or sliding in: it hops in place)
   }
 
   // The Sprout Slinger closest to this lane (its own, unless it was eaten).

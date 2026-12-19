@@ -39,7 +39,7 @@ Windows may ask to allow Python through the firewall: allow it on private networ
 - The creature closest to the garden has a **glowing sign**. Its question is also shown big at the top.
 - Tap the number buttons along the bottom to answer.
 - **Right answer:** a veggie flies, the creature is knocked out, and you get **10 sunshine coins**.
-- **Wrong answer:** no buzzer and no hints. The creature hops forward toward the garden ("Boing!"). It never hops past a plant or the creature ahead of it. (To bring back the counting-dots hints, set `showHints: true` in `src/config.js`.)
+- **Wrong answer:** no buzzer and no hints. The creature hops forward toward the garden ("Boing!"). Wrong answers in a row make it hop farther each time: 2x, 3x and so on, until a right answer resets it. It never hops past a plant or the creature ahead of it. (To bring back the counting-dots hints, set `showHints: true` in `src/config.js`.)
 - There are **5 lanes**. Each lane has a Sprout Slinger (it spits veggies out of its mouth) and 3 spots for plants you buy.
 - If a creature climbs over the fence, it holds its sign behind its back and **munches the plants in its lane**, one at a time. An eaten Sprout Slinger grows back after 12 seconds.
 - **You lose** if a creature eats every plant in its lane and walks off the left edge. (You can still knock it out on the way!) Then **Try again** replays that round with the plants and coins you had when it started.
