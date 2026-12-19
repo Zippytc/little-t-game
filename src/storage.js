@@ -1,6 +1,7 @@
 // =============================================================
 // storage.js - Remembers things between games, in this browser:
 //   Scores    - the high score list
+//   Progress  - the round to keep going from
 //   MathLog   - which math problems get missed the most
 // It stays on this device (nothing is sent anywhere). Another tablet
 // or browser has its own list.
@@ -60,6 +61,19 @@ const Scores = {
     Store.save('scores', others.slice(0, SCORING.keepTop));
     return isBest;
   },
+};
+
+const Progress = {
+  // What he had when the latest round began, or null. The first round isn't
+  // saved, so tapping "New game" by mistake doesn't lose his place right away.
+  load() {
+    const p = Store.load('progress', {});
+    if (!(p.round > 0 && p.round < ROUNDS.length)) return null;
+    const plants = (Array.isArray(p.plants) ? p.plants : []).filter(x => PLANT_TYPES[x.key]);
+    return Object.assign({}, p, { plants });
+  },
+  save(roundStart) { if (roundStart.round > 0) Store.save('progress', roundStart); },
+  clear() { Store.save('progress', {}); },
 };
 
 const MathLog = {

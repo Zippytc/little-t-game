@@ -121,6 +121,15 @@ const PLANT_TYPES = {
     trapMs: 5000,                  // tied up for 5 seconds
     cooldownMs: 12000,             // then rest for 12 seconds
   },
+  flipTop: {
+    name: 'Flip-Top Pumpkin', cost: 40, power: 'Blinds',
+    tip: 'Bounces its lid onto creatures so they can\'t see',
+    rangeX: GAME_WIDTH - 120,      // flips when a creature in its lane is on the screen
+    blindMs: 3500,                 // can't see (or walk, or munch) for 3.5 seconds
+    maxHits: 2,                    // the lid bounces on to a second creature
+    lidSpeed: 520,                 // how fast the lid bounces along (pixels per second)
+    cooldownMs: 12000,             // then rest for 12 seconds while a new lid grows
+  },
   sturdySpud: {
     name: 'Sturdy Spud', cost: 25, power: 'Tough',
     tip: 'Takes a very long time to munch',

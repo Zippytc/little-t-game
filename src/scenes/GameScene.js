@@ -23,7 +23,8 @@ class GameScene extends Phaser.Scene {
   constructor() { super('Game'); }
 
   // data.round = which round to start at. When retrying a lost round,
-  // data.coins, plants, score and correct bring back what you had when it began.
+  // or carrying on a saved game, the rest of data brings back what you had
+  // when that round began (see roundStart in startRound).
   init(data) {
     data = data || {};
     this.roundIndex = Phaser.Math.Clamp(data.round || 0, 0, ROUNDS.length - 1);
@@ -31,6 +32,7 @@ class GameScene extends Phaser.Scene {
     this.startPlants = data.plants || [];
     this.score = data.score || 0;
     this.startCorrect = data.correct || 0;
+    this.startSeconds = data.seconds || 0;
     this.runId = data.runId || Date.now(); // one game = one place on the high score list
   }
 
@@ -45,7 +47,7 @@ class GameScene extends Phaser.Scene {
     this.lastAnswer = null;
     this.finished = false;
     this.selected = null;      // a plant picked in the shop, 'shovel', or null
-    this.stats = { correct: this.startCorrect, tries: 0, startedAt: this.time.now };
+    this.stats = { correct: this.startCorrect, tries: 0, startedAt: this.time.now - this.startSeconds * 1000 };
 
     this.drawBackground();
     this.createShop();         // before the garden: planting refreshes the shop
@@ -62,11 +64,15 @@ class GameScene extends Phaser.Scene {
     this.round = ROUNDS[index];
     // Remember the garden as it was, in case this round has to be tried again.
     this.roundStart = {
+      round: index,
+      runId: this.runId,
+      seconds: this.secondsPlayed(),
       coins: this.coins,
       score: this.score,
       correct: this.stats.correct,
       plants: this.plants.filter(p => p.key !== 'sproutSlinger').map(p => ({ key: p.key, lane: p.lane, col: p.col })),
     };
+    Progress.save(this.roundStart); // so he can stop here and keep going later
     this.spawnIndex = 0;       // next creature in the round's list
     this.bossAnnounced = false;
     this.nextSpawnAt = this.time.now + 2200;
@@ -74,6 +80,8 @@ class GameScene extends Phaser.Scene {
     this.banner(this.round.name);
     Speech.say(this.round.name.replace('\n', '. '));
   }
+
+  secondsPlayed() { return Math.round((this.time.now - this.stats.startedAt) / 1000); }
 
   // Everyone in this round has been knocked out.
   roundComplete() {
@@ -224,7 +232,7 @@ class GameScene extends Phaser.Scene {
   createShop() {
     this.shopCards = {};
     const keys = [...Object.keys(PLANT_TYPES), 'shovel'];
-    const w = 149, h = 82, gap = 8;
+    const w = 133, h = 82, gap = 6;
     const total = keys.length * w + (keys.length - 1) * gap;
     const startX = (GAME_WIDTH - total) / 2 + w / 2;
     const y = (LAYOUT.shopTop + LAYOUT.padTop) / 2 + 2;
@@ -233,16 +241,17 @@ class GameScene extends Phaser.Scene {
       const c = this.add.container(startX + i * (w + gap), y).setDepth(1000);
       const bg = this.add.graphics();
       const isShovel = key === 'shovel';
-      const icon = (isShovel ? Art.shovel(this) : Art[key](this)).setScale(0.5).setPosition(-48, isShovel ? 0 : -2);
-      const label = this.add.text(25, -17, isShovel ? 'Shovel' : PLANT_TYPES[key].power, {
+      const icon = (isShovel ? Art.shovel(this) : Art[key](this)).setScale(0.5).setPosition(-43, isShovel ? 0 : -2);
+      const label = this.add.text(21, -17, isShovel ? 'Shovel' : PLANT_TYPES[key].power, {
         fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: '#2e7d32',
       }).setOrigin(0.5);
+      label.setScale(Math.min(1, 78 / label.width)); // shrink long words to fit the card
       const parts = [bg, icon, label];
       if (isShovel) {
-        parts.push(this.add.text(26, 17, 'Dig up', { fontFamily: FONT, fontSize: '24px', fontStyle: 'bold', color: '#5d4037' }).setOrigin(0.5));
+        parts.push(this.add.text(21, 17, 'Dig up', { fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#5d4037' }).setOrigin(0.5));
       } else {
-        parts.push(Art.sunCoin(this, 10).setPosition(4, 18));
-        parts.push(this.add.text(40, 18, String(PLANT_TYPES[key].cost), {
+        parts.push(Art.sunCoin(this, 10).setPosition(0, 18));
+        parts.push(this.add.text(36, 18, String(PLANT_TYPES[key].cost), {
           fontFamily: FONT, fontSize: '28px', fontStyle: 'bold', color: '#5d4037',
         }).setOrigin(0.5));
       }
@@ -473,6 +482,7 @@ class GameScene extends Phaser.Scene {
     const art = plant.art;
     this.tweens.killTweensOf(art);
     if (art.feather) this.tweens.killTweensOf(art.feather);
+    if (art.lid) this.tweens.killTweensOf(art.lid);
 
     if (how === 'dug') {        // hops out of the ground
       this.tweens.add({ targets: art, y: art.y - 70, angle: 25, alpha: 0, duration: 500, ease: 'Quad.easeOut', onComplete: () => art.destroy() });
@@ -510,18 +520,19 @@ class GameScene extends Phaser.Scene {
     this.earnCoins(plant.info.coins, plant.x, plant.art.y - 40);
   }
 
-  // Bubble Beans and Tangle Vines use their powers when a creature is in range.
+  // Bubble Beans, Tangle Vines and Flip-Top Pumpkins use their powers when a creature is in range.
   updatePlantPowers(time) {
     for (const p of this.plants) {
       if (time < p.readyAt) continue;
       if (p.key === 'bubbleBean') this.bubbleBeanPower(p, time);
       else if (p.key === 'tangleVine') this.vinePower(p, time);
+      else if (p.key === 'flipTop') this.flipTopPower(p, time);
     }
   }
 
   // Can a plant power grab this creature right now?
   canGrab(c, lane, time) {
-    return c.lane === lane && c.mode !== 'dying' && !c.entering && !c.jumping && !c.frozen && !c.pushing && !c.hopping && !c.isTrapped(time);
+    return c.lane === lane && c.mode !== 'dying' && !c.entering && !c.jumping && !c.frozen && !c.pushing && !c.hopping && !c.isHeld(time);
   }
 
   // Bubble Bean: floats a close creature back down the lane.
@@ -573,6 +584,43 @@ class GameScene extends Phaser.Scene {
         if (c.active && c.mode !== 'dying') c.trap(trapMs);
         this.tweens.add({ targets: tw, t: 0, delay: 150, duration: 300, onUpdate: draw, onComplete: () => g.destroy() });
       },
+    });
+  }
+
+  // Flip-Top Pumpkin: its lid bounces down the lane and lands on creatures' eyes.
+  flipTopPower(p, time) {
+    const info = PLANT_TYPES.flipTop;
+    if (!this.creatures.some(c => this.canGrab(c, p.lane, time) && c.x > p.x && c.x <= info.rangeX)) return;
+    p.readyAt = time + info.cooldownMs;
+    Sound.boing();
+    this.tweens.add({ targets: p.art, scaleX: PLANT_SCALE * 1.2, duration: 120, yoyo: true });
+
+    // the plant's own lid is gone until a new one grows
+    p.art.lid.setScale(0);
+    this.time.delayedCall(info.cooldownMs - 500, () => {
+      if (p.alive) this.tweens.add({ targets: p.art.lid, scale: 1, duration: 450, ease: 'Back.easeOut' });
+    });
+
+    const startX = p.x + 10, floorY = laneY(p.lane) + 25;
+    const lid = Art.pumpkinLid(this).setPosition(startX, floorY - 70).setDepth(2000);
+    const tw = { x: startX }, endX = GAME_WIDTH + 60;
+    const hit = [];
+    const flight = this.tweens.add({
+      targets: tw, x: endX, duration: (endX - startX) / info.lidSpeed * 1000,
+      onUpdate: () => {
+        lid.x = tw.x;
+        lid.y = floorY - Math.abs(Math.cos((tw.x - startX) / 70)) * 70; // bounce, bounce, bounce
+        lid.angle = (tw.x - startX) * 0.8;
+        const c = this.creatures.find(o => !hit.includes(o) && o.active && o.mode !== 'dying' && !o.entering &&
+          o.lane === p.lane && o.x > p.x && Math.abs(o.x - tw.x) < 30);
+        if (!c) return;
+        hit.push(c);
+        c.blind(info.blindMs);
+        Sound.bonk();
+        this.burst(lid.x, lid.y, 0xffa726);
+        if (hit.length >= info.maxHits) { flight.stop(); lid.destroy(); }
+      },
+      onComplete: () => lid.destroy(),
     });
   }
 
@@ -794,7 +842,7 @@ class GameScene extends Phaser.Scene {
     if (c.hopping || c.jumping) return; // already in the air
     // How far can it hop? Not past the plant it would munch, or the creature ahead.
     let toX = c.x;
-    if (c.mode === 'walking' && !c.entering && !c.pushing && !c.isTrapped(this.time.now)) {
+    if (c.mode === 'walking' && !c.entering && !c.pushing && !c.isHeld(this.time.now)) {
       const stopX = this.stopXFor(this.nextPlant(c));
       toX = Math.min(c.x, Math.max(c.x - WRONG.jumpForward, stopX, this.blockX(c)));
     }
@@ -861,9 +909,10 @@ class GameScene extends Phaser.Scene {
       if (c.mode === 'dying') continue;
       c.updateSignSide();
       if (c.vines && !c.isTrapped(time)) c.untangle();
+      if (c.blindfold && !c.isBlind(time)) c.seeAgain();
 
       const factor = this.speedFactor(c, time);
-      if (c.isTrapped(time)) continue; // tied up by a Tangle Vine
+      if (c.isHeld(time)) continue; // tied up by a vine, or can't see
 
       if (c.mode === 'munching') {
         this.updateMunch(c, delta * factor, time);
@@ -918,6 +967,7 @@ class GameScene extends Phaser.Scene {
       plants: this.roundStart.plants,
       score: this.roundStart.score,     // where the score goes back to
       correct: this.roundStart.correct,
+      seconds: this.roundStart.seconds,
       lostScore: this.score,            // what he had when the round was lost
       runId: this.runId,
     }));
@@ -925,6 +975,7 @@ class GameScene extends Phaser.Scene {
 
   finishLevel() {
     this.finished = true;
+    Progress.clear(); // the next game starts from round 1
     this.setPrompt('You did it!');
     Sound.fanfare();
     Speech.say('Hooray! You saved the garden!');
@@ -933,7 +984,7 @@ class GameScene extends Phaser.Scene {
       coins: this.coins,
       score: this.score,
       runId: this.runId,
-      seconds: Math.round((this.time.now - this.stats.startedAt) / 1000),
+      seconds: this.secondsPlayed(),
     }));
   }
 }

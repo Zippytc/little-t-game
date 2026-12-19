@@ -20,18 +20,23 @@ function floatText(scene, x, y, text, opts = {}) {
 
 // A big, rounded, tappable button. Returns its container.
 function makeButton(scene, x, y, label, onTap, opts = {}) {
-  const { w = 300, h = 100, color = 0x4caf50, size = 48 } = opts;
+  const { w = 300, h = 100, color = 0x4caf50, size = 48, sub = '' } = opts; // sub = small second line
   const c = scene.add.container(x, y).setDepth(1000);
   const g = scene.add.graphics();
   g.fillStyle(0x000000, 0.2); g.fillRoundedRect(-w / 2, -h / 2 + 7, w, h, 28);  // shadow
   g.fillStyle(color); g.fillRoundedRect(-w / 2, -h / 2, w, h, 28);
   g.fillStyle(0xffffff, 0.25); g.fillRoundedRect(-w / 2 + 10, -h / 2 + 7, w - 20, h * 0.35, 18); // shine
-  const t = scene.add.text(0, 0, label, {
+  const t = scene.add.text(0, sub ? -18 : 0, label, {
     fontFamily: FONT, fontSize: size + 'px', fontStyle: 'bold',
     color: '#ffffff', stroke: 'rgba(0,0,0,0.3)', strokeThickness: 6,
   }).setOrigin(0.5);
   const zone = scene.add.zone(0, 0, w, h).setInteractive({ useHandCursor: true });
   c.add([g, t, zone]);
+  if (sub) {
+    c.add(scene.add.text(0, 32, sub, {
+      fontFamily: FONT, fontSize: '30px', fontStyle: 'bold', color: '#ffffff', stroke: 'rgba(0,0,0,0.3)', strokeThickness: 5,
+    }).setOrigin(0.5));
+  }
   zone.on('pointerdown', () => {
     Sound.tap();
     scene.tweens.add({ targets: c, scale: 0.9, duration: 80, yoyo: true, onComplete: onTap });

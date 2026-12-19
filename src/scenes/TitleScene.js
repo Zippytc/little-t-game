@@ -45,12 +45,15 @@ class TitleScene extends Phaser.Scene {
     const pump = Art.pumpkin(this).setPosition(1170, 570).setScale(1.5);
     this.tweens.add({ targets: pump, y: 550, duration: 300, yoyo: true, repeat: -1, ease: 'Quad.easeOut' });
 
-    const play = makeButton(this, GAME_WIDTH / 2, 420, 'Play!', () => {
-      Sound.init();
-      this.scene.start('Game', { round: 0 });
-    }, { w: 340, h: 120, color: 0xff8c1a, size: 68 });
+    // Stopped partway through a game? The big button carries on from there.
+    const saved = Progress.load();
+    const start = data => { Sound.init(); this.scene.start('Game', data); };
+    const play = saved
+      ? makeButton(this, GAME_WIDTH / 2, 400, 'Keep going!', () => start(saved), { w: 340, h: 120, color: 0xff8c1a, size: 50, sub: `Round ${saved.round + 1}` })
+      : makeButton(this, GAME_WIDTH / 2, 420, 'Play!', () => start({ round: 0 }), { w: 340, h: 120, color: 0xff8c1a, size: 68 });
+    if (saved) makeButton(this, 655, 520, 'New game', () => start({ round: 0 }), { w: 280, h: 84, color: 0x43a047, size: 38 });
     this.tweens.add({ targets: play, scale: 1.06, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
-    makeButton(this, 655, 570, 'High Scores', () => this.scene.start('Scores'), { w: 280, h: 84, color: 0x7e57c2, size: 38 });
+    makeButton(this, 655, saved ? 620 : 570, 'High Scores', () => this.scene.start('Scores'), { w: 280, h: 84, color: 0x7e57c2, size: 38 });
   }
 }

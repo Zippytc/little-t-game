@@ -515,6 +515,36 @@ const Art = {
     return c;
   },
 
+  // A squat blue-green pumpkin with a loose lid. (Blue-green so nobody mixes
+  // it up with the Pumpkin Ghoul.) It flips its lid at creatures.
+  flipTop(scene) {
+    const c = scene.add.container(0, 0);
+    const g = scene.add.graphics(); c.add(g);
+    Art.pot(g);
+    g.fillStyle(0x2f6f73); g.fillEllipse(0, -2, 76, 56);
+    g.fillStyle(0x5fb0a8); g.fillEllipse(-21, -2, 30, 50); g.fillEllipse(21, -2, 30, 50);
+    g.fillStyle(0x7cc7bd); g.fillEllipse(0, -2, 34, 53);
+    // the open top, orange inside
+    g.fillStyle(0xe67e22); g.fillEllipse(0, -24, 46, 13);
+    g.fillStyle(0xffb74d); g.fillEllipse(0, -23, 37, 8);
+    Art.eye(g, -8, -6, 8, 1); Art.eye(g, 11, -6, 8, 1);
+    Art.smile(g, 2, 5, 8);
+    const lid = Art.pumpkinLid(scene).setPosition(0, -29);
+    c.add(lid);
+    c.lid = lid;
+    return c;
+  },
+
+  // The Flip-Top Pumpkin's lid: blue-green on top, orange underneath.
+  pumpkinLid(scene) {
+    const g = scene.add.graphics();
+    g.fillStyle(0xff9800); g.fillEllipse(0, 5, 50, 14);
+    g.fillStyle(0x2f6f73); g.fillEllipse(0, -1, 50, 18);
+    g.fillStyle(0x5fb0a8); g.fillEllipse(0, -2, 45, 14);
+    g.fillStyle(0x6d4c41); g.fillRoundedRect(-4, -20, 8, 15, 3); g.fillRoundedRect(-1, -21, 13, 6, 3);
+    return g;
+  },
+
   // A tough potato that takes ages to munch.
   sturdySpud(scene) {
     const c = scene.add.container(0, 0);

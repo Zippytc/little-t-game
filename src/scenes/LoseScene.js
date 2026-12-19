@@ -43,7 +43,7 @@ class LoseScene extends Phaser.Scene {
 
     makeButton(this, GAME_WIDTH / 2 - 150, 430, 'Try again', () => this.scene.start('Game', {
       round: data.round || 0, coins: data.coins, plants: data.plants,
-      score: data.score, correct: data.correct, runId: data.runId,
+      score: data.score, correct: data.correct, seconds: data.seconds, runId: data.runId,
     }), { w: 320, h: 110, color: 0xff8c1a, size: 52 });
     makeButton(this, GAME_WIDTH / 2 + 150, 430, 'Home', () => this.scene.start('Title'),
       { w: 220, h: 110, color: 0x29b6f6, size: 48 });

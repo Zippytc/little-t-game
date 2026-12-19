@@ -49,10 +49,13 @@ Windows may ask to allow Python through the firewall: allow it on private networ
   - **Sunny Sunflower** (50): shines out 15 coins every 20 seconds.
   - **Bubble Bean** (40): floats creatures that get close back down the lane.
   - **Tangle Vine** (35): shoots a vine that ties up a creature in its lane for 5 seconds.
+  - **Flip-Top Pumpkin** (40): bounces its lid down the lane. It lands on up to 2 creatures, and they can't see, walk or munch for 3.5 seconds.
   - **Sturdy Spud** (25): takes 25 seconds to munch, so it holds creatures back.
   - **Zing Pepper** (25): one bite and the creature runs all the way back down the lane.
   - **Shovel:** tap it, then tap a plant to dig it up and get half its coins back. (Sprout Slingers stay.)
 - **Speaker button** (next to the question): turns read-aloud on or off. Off by default. Tap the question to hear it again.
+
+- **Stopping partway:** the game remembers the round he got to (from round 2 on). **Keep going!** on the start screen carries on from the start of that round, with the same plants, coins and score. **New game** starts over, and the old place is kept until the new game reaches round 2.
 
 ## Scores and tricky problems
 - **Score (star, top right):** 10 points for a right answer, 5 more if it's right the first time, and 5 at the end of each round for every plant you bought that is still standing. Change these in `SCORING` in `src/config.js`.
@@ -94,7 +97,7 @@ lib/phaser.min.js       Phaser 3.90 game engine
 src/config.js           all the tuning numbers
 src/levels.js           the 11 rounds
 src/problems.js         math problem generator
-src/storage.js          high scores and the missed-problems log (saved in the browser)
+src/storage.js          high scores, saved progress and the missed-problems log (saved in the browser)
 src/sound.js            synthesized sound effects (no audio files)
 src/speech.js           read-aloud (Web Speech API)
 src/art.js              every picture, drawn with shapes in code

@@ -15,6 +15,9 @@
 // its back so it never covers the plants.
 // =============================================================
 
+// How high each creature's eyes are (where a pumpkin lid lands).
+const EYE_Y = { bonejangles: -36, mummy: -30, booBuddy: -22, pumpkin: -14, countula: -54, baronButton: -58 };
+
 class Creature extends Phaser.GameObjects.Container {
   constructor(scene, typeKey, lane) {
     super(scene, LAYOUT.spawnX, laneY(lane));
@@ -35,6 +38,8 @@ class Creature extends Phaser.GameObjects.Container {
     this.nextGiggleAt = 0;
     this.trappedUntil = 0; // tied up by a Tangle Vine until this time
     this.vines = null;     // the vine drawing while it's tied up
+    this.blindUntil = 0;   // can't see until this time (Flip-Top Pumpkin)
+    this.blindfold = null; // the pumpkin lid over its eyes
     this.food = null;      // the plant it is munching
     this.nextMunchFx = 0;
     this.signBehind = false;
@@ -387,6 +392,34 @@ class Creature extends Phaser.GameObjects.Container {
     this.scene.tweens.add({ targets: v, scale: 0, alpha: 0, duration: 250, onComplete: () => v.destroy() });
   }
 
+  isBlind(time) { return this.blindUntil > time; }
+
+  // Stuck on the spot: no walking, no munching.
+  isHeld(time) { return this.isTrapped(time) || this.isBlind(time); }
+
+  // A pumpkin lid lands over its eyes: it can't go anywhere until it can see.
+  blind(ms) {
+    const s = this.scene;
+    this.blindUntil = s.time.now + ms;
+    if (!this.blindfold) {
+      const lid = Art.pumpkinLid(s).setPosition(0, EYE_Y[this.typeKey] || -30).setScale(0);
+      this.addAt(lid, 1); // over the body, under the sign
+      this.blindfold = lid;
+      s.tweens.add({ targets: lid, scale: 1.25, duration: 200, ease: 'Back.easeOut' });
+      s.tweens.add({ targets: lid, angle: { from: -8, to: 8 }, duration: 220, yoyo: true, repeat: -1 });
+    }
+    this.say("I can't see!", '#ffcc80');
+  }
+
+  seeAgain() {
+    this.blindUntil = 0;
+    if (!this.blindfold) return;
+    const lid = this.blindfold;
+    this.blindfold = null;
+    this.scene.tweens.killTweensOf(lid);
+    this.scene.tweens.add({ targets: lid, y: lid.y - 50, angle: 120, alpha: 0, duration: 300, onComplete: () => lid.destroy() });
+  }
+
   // Bit a Zing Pepper! Runs all the way back down the lane.
   spicyRun(toX) {
     const s = this.scene;
@@ -502,6 +535,7 @@ class Creature extends Phaser.GameObjects.Container {
     if (this.art.stars) s.tweens.killTweensOf(this.art.stars);
     s.tweens.killTweensOf(this.sign);
     this.sign.setVisible(false);
+    this.seeAgain();
     const finish = () => { this.destroy(); if (onDone) onDone(); };
 
     switch (this.typeKey) {
