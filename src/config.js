@@ -90,6 +90,7 @@ const CREATURE_TYPES = {
 
 // Defender plants you can buy with sunshine coins.
 // power = the word on its shop card, tip = what it says when you pick it.
+// night: true = sold at night (mushrooms) instead of in the day.
 const PLANT_TYPES = {
   tickleTulip: {
     name: 'Tickle Tulip', cost: 20, power: 'Slows',
@@ -141,6 +142,29 @@ const PLANT_TYPES = {
     tip: 'One bite and the creature runs all the way back',
     munchMs: 600,                  // pops on the first bite
     sendBackTo: GAME_WIDTH - 150,  // the creature runs back to here
+  },
+
+  // ----- night mushrooms -----
+  sneezyPuff: {
+    name: 'Sneezy Puff', cost: 15, power: 'Achoo!', night: true,
+    tip: 'Puffs spores that make close creatures sneeze backwards',
+    reach: 380,                    // puffs when a creature is this close in front of it
+    pushBack: 90,                  // how far one sneeze blows a creature back
+    cooldownMs: 9000,
+  },
+  boogieCap: {
+    name: 'Boogie Mushroom', cost: 45, power: 'Dance', night: true,
+    tip: 'Its swirly eyes make everyone in its lane dance',
+    rangeX: GAME_WIDTH - 120,      // works on any creature on the screen in its lane
+    danceMs: 5000,                 // they dance on the spot for 5 seconds
+    cooldownMs: 14000,
+  },
+  bubbleTruffle: {
+    name: 'Bubble Truffle', cost: 60, power: 'Float', night: true,
+    tip: '3 right answers fill it up, then it floats a creature away',
+    rangeX: GAME_WIDTH - 120,
+    chargesNeeded: 3,              // right answers to fill it (each answer fills one dot on one truffle)
+    points: 15,                    // same as a right answer, so a bubble never costs him points
   },
 };
 

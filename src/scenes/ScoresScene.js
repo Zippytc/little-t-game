@@ -20,6 +20,8 @@ class ScoresScene extends Phaser.Scene {
       new Date(e.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
     ]);
     this.panel(60, 680, 'Best games', scores, [30, 195, 415, 560], 'Play a game to get on the list!');
+    // a little moon next to games played at night
+    list.forEach((e, r) => { if (e.mode === 'night') Art.moon(this, 12, 0x5c6bc0).setPosition(720, 240 + r * 66); });
     // Tap a game to add or change its name.
     list.forEach((e, r) => this.add.zone(400, 240 + r * 66, 660, 62).setInteractive({ useHandCursor: true })
       .on('pointerdown', () => { Sound.tap(); askName(this, e.id, () => this.scene.restart()); }));

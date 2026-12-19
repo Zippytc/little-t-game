@@ -9,7 +9,8 @@ class LoseScene extends Phaser.Scene {
 
   create(data) {
     data = data || {};
-    drawMeadow(this);
+    const night = data.mode === 'night';
+    drawMeadow(this, night);
     const round = (data.round || 0) + 1;
 
     this.add.text(GAME_WIDTH / 2, 110, 'Oh no!', {
@@ -19,11 +20,11 @@ class LoseScene extends Phaser.Scene {
       fontFamily: FONT, fontSize: '48px', fontStyle: 'bold', color: '#1b5e20', stroke: '#ffffff', strokeThickness: 8,
     }).setOrigin(0.5);
     this.add.text(GAME_WIDTH / 2, 290, `Let's try Round ${round} again. You can do it!`, {
-      fontFamily: FONT, fontSize: '36px', fontStyle: 'bold', color: '#3e2723',
+      fontFamily: FONT, fontSize: '36px', fontStyle: 'bold', color: night ? '#ffffff' : '#3e2723',
     }).setOrigin(0.5);
 
     // Keep the score even if he stops here. (Trying again updates the same entry.)
-    Scores.add({ id: data.runId, score: data.lostScore, round, won: false });
+    Scores.add({ id: data.runId, score: data.lostScore, round, won: false, mode: data.mode });
     this.add.text(GAME_WIDTH / 2, 338, `Score: ${data.lostScore || 0}`, {
       fontFamily: FONT, fontSize: '34px', fontStyle: 'bold', color: '#ffffff', stroke: '#7e57c2', strokeThickness: 8,
     }).setOrigin(0.5);
@@ -38,12 +39,12 @@ class LoseScene extends Phaser.Scene {
       targets: d, y: d.y - 25, angle: { from: -10, to: 10 }, duration: 300 + i * 60, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
     }));
     // ...while a Sprout Slinger gets ready for next time
-    const hero = Art.sproutSlinger(this).setPosition(170, 560).setScale(2);
+    const hero = Art.sproutSlinger(this, night).setPosition(170, 560).setScale(2);
     this.tweens.add({ targets: hero, scaleY: 2.12, duration: 700, yoyo: true, repeat: -1 });
 
     makeButton(this, GAME_WIDTH / 2 - 150, 430, 'Try again', () => this.scene.start('Game', {
       round: data.round || 0, coins: data.coins, plants: data.plants,
-      score: data.score, correct: data.correct, seconds: data.seconds, runId: data.runId,
+      score: data.score, correct: data.correct, seconds: data.seconds, runId: data.runId, mode: data.mode,
     }), { w: 320, h: 110, color: 0xff8c1a, size: 52 });
     makeButton(this, GAME_WIDTH / 2 + 150, 430, 'Home', () => this.scene.start('Title'),
       { w: 220, h: 110, color: 0x29b6f6, size: 48 });

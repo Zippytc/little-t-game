@@ -21,6 +21,12 @@ Double-click **`index.html`**. It opens in your browser and runs. Nothing to ins
 
 Windows may ask to allow Python through the firewall: allow it on private networks.
 
+## Day and night
+Pick **Day** or **Night** at the top of the start screen. Night has the same 11 rounds of math, with its own garden, coins and **Keep going!** place. The Sprout Slingers wear nightcaps, and the shop sells mushrooms:
+- **Sneezy Puff** (15): puffs purple spores. A close creature sneezes itself back a little.
+- **Boogie Mushroom** (45): everyone in its lane dances on the spot for 5 seconds.
+- **Bubble Truffle** (60): each right answer fills one dot. With 3 dots it floats a creature in its lane up, then drops it and knocks it out. (Bosses lose one hit instead.) With several truffles, an answer fills only one dot on one of them.
+
 ## How to play
 - A game is **11 rounds**. Your garden and coins carry over from round to round:
   1. **Little Sums:** addition with numbers 1 to 4 (like 3 + 4)

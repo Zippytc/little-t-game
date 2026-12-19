@@ -1,7 +1,8 @@
 // =============================================================
 // storage.js - Remembers things between games, in this browser:
 //   Scores    - the high score list
-//   Progress  - the round to keep going from
+//   Progress  - the round to keep going from (day and night each have one)
+//   Mode      - day or night, whichever was picked last
 //   MathLog   - which math problems get missed the most
 // It stays on this device (nothing is sent anywhere). Another tablet
 // or browser has its own list.
@@ -25,7 +26,7 @@ const Store = {
 };
 
 const Scores = {
-  // Best games first: { id, name, score, round, won, date }
+  // Best games first: { id, name, score, round, won, mode, date }
   list() {
     const list = Store.load('scores', []);
     return Array.isArray(list) ? list : [];
@@ -63,17 +64,24 @@ const Scores = {
   },
 };
 
+const Mode = {
+  get() { return Store.load('mode', {}).mode === 'night' ? 'night' : 'day'; },
+  set(mode) { Store.save('mode', { mode }); },
+};
+
 const Progress = {
+  key(mode) { return mode === 'night' ? 'progressNight' : 'progress'; },
+
   // What he had when the latest round began, or null. The first round isn't
   // saved, so tapping "New game" by mistake doesn't lose his place right away.
-  load() {
-    const p = Store.load('progress', {});
+  load(mode) {
+    const p = Store.load(this.key(mode), {});
     if (!(p.round > 0 && p.round < ROUNDS.length)) return null;
-    const plants = (Array.isArray(p.plants) ? p.plants : []).filter(x => PLANT_TYPES[x.key]);
-    return Object.assign({}, p, { plants });
+    const plants = (Array.isArray(p.plants) ? p.plants : []).filter(x => PLANT_TYPES[x.key] && !!PLANT_TYPES[x.key].night === (mode === 'night'));
+    return Object.assign({}, p, { plants, mode });
   },
-  save(roundStart) { if (roundStart.round > 0) Store.save('progress', roundStart); },
-  clear() { Store.save('progress', {}); },
+  save(roundStart) { if (roundStart.round > 0) Store.save(this.key(roundStart.mode), roundStart); },
+  clear(mode) { Store.save(this.key(mode), {}); },
 };
 
 const MathLog = {

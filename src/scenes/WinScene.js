@@ -8,7 +8,7 @@ class WinScene extends Phaser.Scene {
 
   create(data) {
     data = data || {};
-    drawMeadow(this);
+    drawMeadow(this, data.mode === 'night');
     Sound.fanfare();
 
     // confetti
@@ -38,8 +38,8 @@ class WinScene extends Phaser.Scene {
 
     // how it went
     const mins = Math.floor((data.seconds || 0) / 60), secs = String((data.seconds || 0) % 60).padStart(2, '0');
-    const style = { fontFamily: FONT, fontSize: '32px', fontStyle: 'bold', color: '#3e2723' };
-    const isBest = Scores.add({ id: data.runId, score: data.score, round: ROUNDS.length, won: true });
+    const style = { fontFamily: FONT, fontSize: '32px', fontStyle: 'bold', color: data.mode === 'night' ? '#ffffff' : '#3e2723' };
+    const isBest = Scores.add({ id: data.runId, score: data.score, round: ROUNDS.length, won: true, mode: data.mode });
     this.add.text(GAME_WIDTH / 2, 405, `Score: ${data.score || 0}` + (isBest ? '  New high score!' : ''), {
       fontFamily: FONT, fontSize: '46px', fontStyle: 'bold', color: '#ffffff', stroke: '#7e57c2', strokeThickness: 10,
     }).setOrigin(0.5);
@@ -52,11 +52,11 @@ class WinScene extends Phaser.Scene {
     this.add.text(GAME_WIDTH / 2, 530, `Time: ${mins}:${secs}`, style).setOrigin(0.5);
 
     // the plants do a happy dance
-    const p1 = Art.sproutSlinger(this).setPosition(150, 600).setScale(1.8);
-    const p2 = Art.tickleTulip(this).setPosition(1130, 600).setScale(1.8);
+    const p1 = Art.sproutSlinger(this, data.mode === 'night').setPosition(150, 600).setScale(1.8);
+    const p2 = (data.mode === 'night' ? Art.boogieCap(this) : Art.tickleTulip(this)).setPosition(1130, 600).setScale(1.8);
     [p1, p2].forEach(p => this.tweens.add({ targets: p, angle: { from: -10, to: 10 }, duration: 400, yoyo: true, repeat: -1 }));
 
-    makeButton(this, GAME_WIDTH / 2 - 170, 610, 'Play again', () => this.scene.start('Game', { round: 0 }),
+    makeButton(this, GAME_WIDTH / 2 - 170, 610, 'Play again', () => this.scene.start('Game', { round: 0, mode: data.mode }),
       { w: 300, h: 100, color: 0x43a047, size: 44 });
     makeButton(this, GAME_WIDTH / 2 + 170, 610, 'Home', () => this.scene.start('Title'),
       { w: 240, h: 100, color: 0x29b6f6, size: 44 });

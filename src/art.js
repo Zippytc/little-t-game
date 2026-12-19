@@ -394,7 +394,8 @@ const Art = {
   // =============================================================
 
   // The starter plant in every lane. It launches veggies on correct answers.
-  sproutSlinger(scene) {
+  // At night it wears a nightcap.
+  sproutSlinger(scene, night = false) {
     const c = scene.add.container(0, 0);
     const g = scene.add.graphics(); c.add(g);
     Art.pot(g);
@@ -408,6 +409,105 @@ const Art = {
     g.fillStyle(0x3c8d2f); g.fillEllipse(40, -20, 12, 22);
     g.fillStyle(0x1b3d14); g.fillEllipse(41, -20, 7, 15);
     Art.eye(g, -10, -36, 7, 1); Art.eye(g, 5, -38, 7, 1);
+    if (night) {
+      g.fillStyle(0x5c6bc0); g.fillTriangle(-20, -42, 14, -48, -26, -72);
+      g.fillStyle(0xffffff); g.fillCircle(-27, -72, 6);
+      for (let i = 0; i < 5; i++) g.fillCircle(-19 + i * 8.5, -42 - i * 1.6, 5); // fluffy brim
+    }
+    return c;
+  },
+
+  // ---------- night mushrooms ----------
+
+  // Stem and feet shared by the mushrooms (they stand in a mossy log, not a pot).
+  mushroomStem(g, w, top) {
+    g.fillStyle(0x6d4c41); g.fillRoundedRect(-28, 34, 56, 18, 8);
+    g.fillStyle(0x8bc34a); g.fillEllipse(0, 35, 54, 9);
+    g.fillStyle(0xd7c4a3); g.fillRoundedRect(-w / 2 - 2, top, w + 4, 38 - top, 12);
+    g.fillStyle(0xf5e6c8); g.fillRoundedRect(-w / 2, top, w, 36 - top, 11);
+  },
+
+  // Small and sniffly: a round speckled cap and a big pink nose.
+  sneezyPuff(scene) {
+    const c = scene.add.container(0, 0);
+    const g = scene.add.graphics(); c.add(g);
+    Art.mushroomStem(g, 36, -8);
+    g.fillStyle(0x6a1b9a); g.fillEllipse(0, -14, 62, 40);
+    g.fillStyle(0xab47bc); g.fillEllipse(0, -16, 57, 35);
+    g.fillStyle(0xe1bee7); g.fillCircle(-15, -19, 5); g.fillCircle(3, -27, 4); g.fillCircle(18, -18, 5);
+    Art.eye(g, -8, 4, 7, 1); Art.eye(g, 9, 4, 7, 1);
+    g.fillStyle(0xff8a80); g.fillCircle(3, 13, 6);              // sniffly nose
+    Art.wobblyMouth(g, 1, 24, 14, INK, 2.5);                    // about to sneeze
+    return c;
+  },
+
+  // A disco-ball cap and red swirly eyes.
+  boogieCap(scene) {
+    const c = scene.add.container(0, 0);
+    const g = scene.add.graphics(); c.add(g);
+    Art.mushroomStem(g, 38, -14);
+    // half a disco ball, in coloured tiles
+    g.fillStyle(0x37474f); g.beginPath(); g.slice(0, -12, 36, Math.PI, Math.PI * 2, false); g.fillPath();
+    const tiles = [0xf48fb1, 0x81d4fa, 0xfff176, 0xcfd8dc, 0xb39ddb];
+    for (let row = 0; row < 4; row++) {
+      const y = -20 - row * 8, half = Math.sqrt(34 * 34 - (y + 10) * (y + 10)) - 3;
+      for (let i = 0; i < 6; i++) {
+        g.fillStyle(tiles[(i + row * 2) % tiles.length]);
+        g.fillRect(-half + (i * 2 * half) / 6, y, (2 * half) / 6 - 1.5, 6.5);
+      }
+    }
+    g.fillStyle(0xffffff); g.fillPoints(Art.starPoints(-14, -36, 8, 2.5, 4), true);
+    // swirly eyes in their own graphics, so they can pulse
+    const eyes = scene.add.graphics().setPosition(0, 4);
+    [-10, 10].forEach(x => {
+      eyes.fillStyle(0xffffff); eyes.fillCircle(x, 0, 9);
+      eyes.lineStyle(2, INK); eyes.strokeCircle(x, 0, 9);
+      eyes.lineStyle(2.5, 0xe53935); eyes.beginPath();
+      for (let i = 0; i <= 22; i++) {
+        const a = i * 0.6, r = i * 0.34;
+        if (i === 0) eyes.moveTo(x, 0); else eyes.lineTo(x + Math.cos(a) * r, Math.sin(a) * r);
+      }
+      eyes.strokePath();
+    });
+    c.add(eyes);
+    c.eyes = eyes;
+    Art.smile(g, 0, 15, 8);
+    return c;
+  },
+
+  // A lumpy truffle that blows bubbles. Three dots show how full it is.
+  bubbleTruffle(scene) {
+    const c = scene.add.container(0, 0);
+    const g = scene.add.graphics(); c.add(g);
+    Art.mushroomStem(g, 30, 10);
+    g.fillStyle(0x3e2723);
+    [[0, -14, 33], [-20, -22, 17], [19, -26, 17], [-2, -38, 16], [-22, 2, 14], [23, 0, 14]].forEach(([x, y, r]) => g.fillCircle(x, y, r));
+    g.fillStyle(0x795548);
+    [[0, -14, 30], [-20, -22, 14], [19, -26, 14], [-2, -38, 13], [-22, 2, 11], [23, 0, 11]].forEach(([x, y, r]) => g.fillCircle(x, y, r));
+    Art.eye(g, -7, -24, 8, 1); Art.eye(g, 12, -24, 8, 1);
+    g.lineStyle(3, 0x4fc3f7); g.strokeCircle(18, -6, 8);  // blowing a bubble
+    g.fillStyle(0xb3e5fc, 0.6); g.fillCircle(18, -6, 7);
+    const dots = scene.add.graphics();
+    c.add(dots);
+    c.showCharge = n => {
+      dots.clear();
+      for (let i = 0; i < PLANT_TYPES.bubbleTruffle.chargesNeeded; i++) {
+        dots.fillStyle(i < n ? 0x4fc3f7 : 0x4e342e); dots.fillCircle(-16 + i * 16, 43, 6);
+        dots.lineStyle(2, 0xffffff); dots.strokeCircle(-16 + i * 16, 43, 6);
+      }
+    };
+    c.showCharge(0);
+    return c;
+  },
+
+  // A sleepy crescent moon.
+  moon(scene, r, color = 0xfff3b0) {
+    const c = scene.add.container(0, 0);
+    const g = scene.add.graphics(); c.add(g);
+    const pts = [];
+    for (let i = 0; i <= 24; i++) { const a = Math.PI * (0.35 + (1.3 * i) / 24); pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r }); }
+    for (let i = 23; i > 0; i--) { const a = (Math.PI * i) / 24; pts.push({ x: r * (0.454 - 0.8 * Math.sin(a)), y: r * 0.891 * Math.cos(a) }); } // back along the inside
+    g.fillStyle(color); g.fillPoints(pts, true);
     return c;
   },
 

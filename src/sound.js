@@ -52,6 +52,8 @@ const Sound = {
   gulp()   { this.tone(500, 0.25, { type: 'triangle', vol: 0.18, slideTo: 120 }); },
   vine()   { this.tone(300, 0.2, { type: 'sawtooth', vol: 0.07, slideTo: 1100 }); },
   spicy()  { [700, 900, 1100, 1300].forEach((f, i) => this.tone(f, 0.1, { type: 'square', vol: 0.06, delay: i * 0.07 })); },
+  boogie() { [392, 392, 523, 392, 587, 523].forEach((f, i) => this.tone(f, 0.12, { type: 'square', vol: 0.05, delay: i * 0.13 })); },
+  achoo()  { this.tone(500, 0.18, { type: 'triangle', vol: 0.12, slideTo: 900 }); this.tone(900, 0.2, { type: 'sawtooth', vol: 0.07, delay: 0.2, slideTo: 150 }); },
   dig()    { this.tone(140, 0.12, { type: 'triangle', vol: 0.25 }); this.tone(260, 0.15, { type: 'triangle', vol: 0.15, delay: 0.12, slideTo: 520 }); },
   spawn()  { this.tone(392, 0.1, { type: 'triangle', vol: 0.1 }); this.tone(523, 0.12, { type: 'triangle', vol: 0.1, delay: 0.1 }); },
 

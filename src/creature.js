@@ -9,6 +9,7 @@
 //   'walking'  - heading for the garden
 //   'munching' - eating a plant in its lane (GameScene runs the eating)
 //   'waiting'  - got all the way through the garden: the game is lost
+//   'floating' - up in a Bubble Truffle's bubble
 //   'dying'    - playing its knock-out animation
 //
 // Once a creature climbs into the garden, its sign swings round to
@@ -40,6 +41,8 @@ class Creature extends Phaser.GameObjects.Container {
     this.vines = null;     // the vine drawing while it's tied up
     this.blindUntil = 0;   // can't see until this time (Flip-Top Pumpkin)
     this.blindfold = null; // the pumpkin lid over its eyes
+    this.danceUntil = 0;   // dancing until this time (Boogie Mushroom)
+    this.dancing = false;
     this.food = null;      // the plant it is munching
     this.nextMunchFx = 0;
     this.signBehind = false;
@@ -396,7 +399,76 @@ class Creature extends Phaser.GameObjects.Container {
   isBlind(time) { return this.blindUntil > time; }
 
   // Stuck on the spot: no walking, no munching.
-  isHeld(time) { return this.isTrapped(time) || this.isBlind(time); }
+  isHeld(time) { return this.isTrapped(time) || this.isBlind(time) || this.isDancing(time); }
+
+  isDancing(time) { return this.danceUntil > time; }
+
+  // A Boogie Mushroom makes it dance on the spot.
+  dance(ms) {
+    const s = this.scene;
+    this.danceUntil = s.time.now + ms;
+    this.dancing = true;
+    this.idleTween.stop();
+    this.idleTween = this.modeTween();
+    this.say('Boogie time!', '#f8bbd0');
+    this.notes = s.time.addEvent({ delay: 700, loop: true, callback: () => {
+      floatText(s, this.x + Phaser.Math.Between(-45, 45), this.y - 60, '♪', { size: 34, color: Phaser.Utils.Array.GetRandom(['#f48fb1', '#81d4fa', '#fff176']), hold: 100 });
+    } });
+  }
+
+  stopDancing() {
+    this.danceUntil = 0;
+    if (!this.dancing) return;
+    this.dancing = false;
+    this.notes.remove();
+    this.idleTween.stop();
+    this.idleTween = this.modeTween();
+  }
+
+  // Spores! Achoo! It blows itself back a little.
+  sneeze(dist) {
+    this.stopMunch();
+    this.pushing = true;
+    this.say('ACHOO!', '#e1bee7');
+    Sound.achoo();
+    this.scene.tweens.add({
+      targets: this, x: Math.max(this.x, Math.min(this.x + dist, GAME_WIDTH - 100)), duration: 350, ease: 'Quad.easeOut',
+      onComplete: () => { this.pushing = false; },
+    });
+  }
+
+  // Up in a bubble, a little wobble, then pop! and down. onLand runs at the bottom.
+  floatUp(onLand) {
+    const s = this.scene;
+    this.stopMunch();
+    this.mode = 'floating';
+    this.sign.setVisible(false);
+    this.setDepth(900);
+    const homeY = laneY(this.lane), topY = Math.max(70, homeY - 140);
+    const bubble = s.add.graphics();
+    bubble.fillStyle(0x81d4fa, 0.35); bubble.fillCircle(0, -12, 74);
+    bubble.lineStyle(4, 0xffffff, 0.8); bubble.strokeCircle(0, -12, 74);
+    bubble.fillStyle(0xffffff, 0.7); bubble.fillCircle(-26, -42, 10);
+    this.add(bubble);
+    this.say('Wheee!', '#b3e5fc');
+    s.tweens.add({
+      targets: this, y: topY, duration: 1100, ease: 'Sine.easeOut',
+      onComplete: () => s.time.delayedCall(700, () => {
+        if (!this.active) return;
+        bubble.destroy();
+        Sound.pop();
+        this.say('Uh-oh!');
+        s.tweens.add({
+          targets: this, y: homeY, duration: 350, ease: 'Quad.easeIn',
+          onComplete: () => {
+            this.setDepth(100 + this.y);
+            this.sign.setVisible(true);
+            onLand();
+          },
+        });
+      }),
+    });
+  }
 
   // A pumpkin lid lands over its eyes: it can't go anywhere until it can see.
   blind(ms) {
@@ -507,13 +579,17 @@ class Creature extends Phaser.GameObjects.Container {
       s.tweens.add({ targets: p, scale: 2, alpha: 0, duration: 500, onComplete: () => p.destroy() });
     }
     // keep doing whatever it was doing
-    if (this.mode === 'munching') {
-      this.idleTween = s.tweens.add({ targets: this.art, angle: { from: -14, to: -2 }, duration: 180, yoyo: true, repeat: -1 });
-    } else if (this.mode === 'waiting') {
-      this.idleTween = s.tweens.add({ targets: this.art, y: -12, angle: { from: -8, to: 8 }, duration: 350, yoyo: true, repeat: -1 });
-    } else {
-      this.idleTween = this.makeIdleTween();
-    }
+    this.idleTween = this.modeTween();
+  }
+
+  // The body animation that goes with whatever it is doing now.
+  modeTween() {
+    const s = this.scene;
+    this.art.angle = 0; this.art.y = 0;
+    if (this.dancing) return s.tweens.add({ targets: this.art, y: -16, angle: { from: -20, to: 20 }, duration: 260, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    if (this.mode === 'munching') return s.tweens.add({ targets: this.art, angle: { from: -14, to: -2 }, duration: 180, yoyo: true, repeat: -1 });
+    if (this.mode === 'waiting') return s.tweens.add({ targets: this.art, y: -12, angle: { from: -8, to: 8 }, duration: 350, yoyo: true, repeat: -1 });
+    return this.makeIdleTween();
   }
 
   flyingBandage() {
@@ -537,6 +613,8 @@ class Creature extends Phaser.GameObjects.Container {
     s.tweens.killTweensOf(this.sign);
     this.sign.setVisible(false);
     this.seeAgain();
+    this.stopDancing();
+    s.tweens.killTweensOf(this.art);
     const finish = () => { this.destroy(); if (onDone) onDone(); };
 
     switch (this.typeKey) {

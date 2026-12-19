@@ -44,10 +44,28 @@ function makeButton(scene, x, y, label, onTap, opts = {}) {
   return c;
 }
 
+// Turns a daytime picture into night: dark blue over everything from top to
+// bottom, stars in the sky (the first skyH pixels), and a few fireflies.
+function nightShade(scene, top, skyH, bottom) {
+  const g = scene.add.graphics();
+  g.fillStyle(0x0d1440, 0.82); g.fillRect(0, top, GAME_WIDTH, skyH);
+  g.fillStyle(0x10205a, 0.55); g.fillRect(0, top + skyH, GAME_WIDTH, bottom - top - skyH);
+  for (let i = 0; i < 40; i++) {
+    g.fillStyle(0xffffff, Phaser.Math.FloatBetween(0.4, 1));
+    g.fillCircle(Phaser.Math.Between(0, GAME_WIDTH), Phaser.Math.Between(top + 5, top + skyH - 10), Phaser.Math.FloatBetween(1, 2.5));
+  }
+  for (let i = 0; i < 8; i++) {
+    const f = scene.add.circle(Phaser.Math.Between(450, GAME_WIDTH - 30), Phaser.Math.Between(top + skyH + 20, bottom - 20), 4, 0xfff59d);
+    scene.tweens.add({ targets: f, x: f.x + Phaser.Math.Between(-80, 80), y: f.y + Phaser.Math.Between(-40, 40), duration: Phaser.Math.Between(2500, 4500), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    scene.tweens.add({ targets: f, alpha: 0.1, duration: Phaser.Math.Between(600, 1200), yoyo: true, repeat: -1 });
+  }
+}
+
 // Sky and lawn used behind the title and win screens.
 // Those screens are laid out 720 tall; this centres them on the taller game
 // screen by moving the camera, and stretches the sky and lawn to fill it.
-function drawMeadow(scene) {
+// night = true makes it a starry night.
+function drawMeadow(scene, night = false) {
   const pad = (GAME_HEIGHT - 720) / 2;
   scene.cameras.main.setScroll(0, -pad);
   const g = scene.add.graphics();
@@ -61,5 +79,6 @@ function drawMeadow(scene) {
   [[180, 90], [620, 60], [980, 120]].forEach(([x, y]) => {
     g.fillCircle(x, y, 30); g.fillCircle(x + 35, y - 12, 36); g.fillCircle(x + 75, y, 28);
   });
+  if (night) nightShade(scene, -pad, 480 + pad, GAME_HEIGHT - pad);
   return g;
 }

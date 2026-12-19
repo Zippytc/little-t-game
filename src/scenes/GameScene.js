@@ -28,6 +28,8 @@ class GameScene extends Phaser.Scene {
   init(data) {
     data = data || {};
     this.roundIndex = Phaser.Math.Clamp(data.round || 0, 0, ROUNDS.length - 1);
+    this.mode = data.mode === 'night' ? 'night' : 'day';
+    this.night = this.mode === 'night';
     this.startCoins = data.coins != null ? data.coins : ECONOMY.startCoins;
     this.startPlants = data.plants || [];
     this.score = data.score || 0;
@@ -55,7 +57,7 @@ class GameScene extends Phaser.Scene {
     this.createGarden();
     this.createTopBar();
     this.createNumberPad();
-    this.startPlants.forEach(p => this.addPlant(p.key, p.lane, p.col, true));
+    this.startPlants.forEach(p => this.setCharge(this.addPlant(p.key, p.lane, p.col, true), p.charge || 0));
     this.startRound(this.roundIndex);
   }
 
@@ -66,12 +68,13 @@ class GameScene extends Phaser.Scene {
     // Remember the garden as it was, in case this round has to be tried again.
     this.roundStart = {
       round: index,
+      mode: this.mode,
       runId: this.runId,
       seconds: this.secondsPlayed(),
       coins: this.coins,
       score: this.score,
       correct: this.stats.correct,
-      plants: this.plants.filter(p => p.key !== 'sproutSlinger').map(p => ({ key: p.key, lane: p.lane, col: p.col })),
+      plants: this.plants.filter(p => p.key !== 'sproutSlinger').map(p => ({ key: p.key, lane: p.lane, col: p.col, charge: p.charge })),
     };
     Progress.save(this.roundStart); // so he can stop here and keep going later
     this.spawnIndex = 0;       // next creature in the round's list
@@ -103,7 +106,7 @@ class GameScene extends Phaser.Scene {
   // =============================================================
 
   drawBackground() {
-    const g = this.add.graphics();
+    let g = this.add.graphics();
     const lawnBottom = LAYOUT.laneTop + LANES * LAYOUT.laneHeight;
     // sky behind the top bar
     g.fillStyle(0x9ad8ff); g.fillRect(0, 0, GAME_WIDTH, LAYOUT.laneTop);
@@ -133,7 +136,9 @@ class GameScene extends Phaser.Scene {
       g.fillStyle(0xffffff); g.fillRoundedRect(fx - 8, y, 18, 24, 8);
       g.lineStyle(2, 0xc9bea5); g.strokeRoundedRect(fx - 8, y, 18, 24, 8);
     }
+    if (this.night) nightShade(this, 0, LAYOUT.laneTop, LAYOUT.shopTop);
     // shop row
+    g = this.add.graphics();
     g.fillStyle(0xe8d3a0); g.fillRect(0, LAYOUT.shopTop, GAME_WIDTH, LAYOUT.padTop - LAYOUT.shopTop);
     g.fillStyle(0xc9a865); g.fillRect(0, LAYOUT.shopTop, GAME_WIDTH, 5);
     // number pad area
@@ -232,8 +237,8 @@ class GameScene extends Phaser.Scene {
   // One card per plant, plus the shovel at the end.
   createShop() {
     this.shopCards = {};
-    const keys = [...Object.keys(PLANT_TYPES), 'shovel'];
-    const w = 133, h = 82, gap = 6;
+    const keys = [...Object.keys(PLANT_TYPES).filter(k => !!PLANT_TYPES[k].night === this.night), 'shovel'];
+    const w = this.night ? 160 : 133, h = 82, gap = 6;
     const total = keys.length * w + (keys.length - 1) * gap;
     const startX = (GAME_WIDTH - total) / 2 + w / 2;
     const y = (LAYOUT.shopTop + LAYOUT.padTop) / 2 + 2;
@@ -441,13 +446,14 @@ class GameScene extends Phaser.Scene {
   addPlant(key, lane, col, pop) {
     const info = key === 'sproutSlinger' ? SLINGER : PLANT_TYPES[key];
     const x = LAYOUT.gardenCols[col];
-    const art = Art[key](this).setPosition(x, laneY(lane) - 4).setDepth(50 + lane);
+    const art = Art[key](this, this.night).setPosition(x, laneY(lane) - 4).setDepth(50 + lane);
     const plant = {
       key, info, lane, col, x, art,
       alive: true,
       munchLeft: info.munchMs || MUNCH.defaultMs, // milliseconds of munching it can take
       readyAt: 0,                                  // when its power can be used again
       timer: null,
+      charge: 0,                                   // right answers stored up (Bubble Truffle)
     };
 
     // gentle breathing, so every plant looks alive
@@ -484,6 +490,7 @@ class GameScene extends Phaser.Scene {
     this.tweens.killTweensOf(art);
     if (art.feather) this.tweens.killTweensOf(art.feather);
     if (art.lid) this.tweens.killTweensOf(art.lid);
+    if (art.eyes) this.tweens.killTweensOf(art.eyes);
 
     if (how === 'dug') {        // hops out of the ground
       this.tweens.add({ targets: art, y: art.y - 70, angle: 25, alpha: 0, duration: 500, ease: 'Quad.easeOut', onComplete: () => art.destroy() });
@@ -521,19 +528,22 @@ class GameScene extends Phaser.Scene {
     this.earnCoins(plant.info.coins, plant.x, plant.art.y - 40);
   }
 
-  // Bubble Beans, Tangle Vines and Flip-Top Pumpkins use their powers when a creature is in range.
+  // Plants and mushrooms with powers use their powers when a creature is in range.
   updatePlantPowers(time) {
     for (const p of this.plants) {
       if (time < p.readyAt) continue;
       if (p.key === 'bubbleBean') this.bubbleBeanPower(p, time);
       else if (p.key === 'tangleVine') this.vinePower(p, time);
       else if (p.key === 'flipTop') this.flipTopPower(p, time);
+      else if (p.key === 'sneezyPuff') this.sneezyPower(p, time);
+      else if (p.key === 'boogieCap') this.boogiePower(p, time);
+      else if (p.key === 'bubbleTruffle') this.trufflePower(p, time);
     }
   }
 
   // Can a plant power grab this creature right now?
   canGrab(c, lane, time) {
-    return c.lane === lane && c.mode !== 'dying' && !c.entering && !c.jumping && !c.frozen && !c.pushing && !c.hopping && !c.isHeld(time);
+    return c.lane === lane && c.mode !== 'dying' && c.mode !== 'floating' && !c.entering && !c.jumping && !c.frozen && !c.pushing && !c.hopping && !c.isHeld(time);
   }
 
   // Bubble Bean: floats a close creature back down the lane.
@@ -622,6 +632,102 @@ class GameScene extends Phaser.Scene {
         if (hit.length >= info.maxHits) { flight.stop(); lid.destroy(); }
       },
       onComplete: () => lid.destroy(),
+    });
+  }
+
+  // ---------- night mushrooms ----------
+
+  // Sneezy Puff: purple spores drift over, and the creature sneezes itself backwards.
+  sneezyPower(p, time) {
+    const info = PLANT_TYPES.sneezyPuff;
+    const victim = this.creatures.find(c => this.canGrab(c, p.lane, time) && c.x > p.x && c.x < p.x + info.reach);
+    if (!victim) return;
+    p.readyAt = time + info.cooldownMs;
+    Sound.poof();
+    this.tweens.add({ targets: p.art, scaleX: PLANT_SCALE * 1.3, duration: 120, yoyo: true });
+    for (let i = 0; i < 10; i++) {
+      const s = this.add.circle(p.x + 25, p.art.y - 10, Phaser.Math.Between(5, 10), Phaser.Utils.Array.GetRandom([0xab47bc, 0xce93d8, 0x8e24aa]), 0.85).setDepth(2000);
+      this.tweens.add({
+        targets: s, x: victim.x + Phaser.Math.Between(-25, 25), y: victim.y + Phaser.Math.Between(-50, 10), alpha: 0.2,
+        delay: i * 25, duration: 450, onComplete: () => s.destroy(),
+      });
+    }
+    this.time.delayedCall(550, () => {
+      if (!this.finished && victim.active && this.canGrab(victim, victim.lane, this.time.now)) victim.sneeze(info.pushBack);
+    });
+  }
+
+  // Boogie Mushroom: everyone in its lane dances on the spot.
+  boogiePower(p, time) {
+    const info = PLANT_TYPES.boogieCap;
+    const dancers = this.creatures.filter(c => this.canGrab(c, p.lane, time) && c.x > p.x && c.x <= info.rangeX);
+    if (!dancers.length) return;
+    p.readyAt = time + info.cooldownMs;
+    Sound.boogie();
+    this.tweens.add({ targets: p.art.eyes, scale: 1.5, duration: 250, yoyo: true, repeat: 2 });
+    dancers.forEach(c => c.dance(info.danceMs));
+  }
+
+  // A right answer fills one dot on the fullest Bubble Truffle that still has room.
+  chargeTruffle() {
+    const needed = PLANT_TYPES.bubbleTruffle.chargesNeeded;
+    const p = this.plants.filter(q => q.key === 'bubbleTruffle' && q.charge < needed).sort((a, b) => b.charge - a.charge)[0];
+    if (!p) return;
+    this.setCharge(p, p.charge + 1);
+    Sound.bubble();
+    if (p.charge === needed) floatText(this, p.x, p.art.y - 60, 'Full!', { size: 26, color: '#b3e5fc' });
+  }
+
+  setCharge(p, n) {
+    p.charge = n;
+    if (p.art.showCharge) p.art.showCharge(n);
+  }
+
+  // Bubble Truffle: once it's full, a bubble carries a creature up, pops, and
+  // the creature drops and is knocked out. (A boss is too big: it loses one hit.)
+  trufflePower(p, time) {
+    const info = PLANT_TYPES.bubbleTruffle;
+    if (p.charge < info.chargesNeeded) return;
+    const inReach = this.creatures.filter(c => this.canGrab(c, p.lane, time) && c.x > p.x && c.x <= info.rangeX);
+    const victim = inReach.sort((a, b) => a.x - b.x)[0];
+    if (!victim) return;
+    this.setCharge(p, 0);
+    Sound.bubble();
+    this.tweens.add({ targets: p.art, scaleX: PLANT_SCALE * 1.3, duration: 120, yoyo: true });
+    const b = this.add.circle(p.x + 20, p.art.y - 30, 14, 0x81d4fa, 0.5).setStrokeStyle(3, 0xffffff).setDepth(2000);
+    this.tweens.add({
+      targets: b, x: victim.x, y: victim.y - 20, scale: 2.5, duration: 400,
+      onComplete: () => {
+        b.destroy();
+        if (this.finished) return;
+        if (!victim.active || !this.canGrab(victim, victim.lane, this.time.now)) { // too late: keep the bubble for next time
+          if (p.alive) this.setCharge(p, info.chargesNeeded);
+          return;
+        }
+        this.floatAway(victim);
+      },
+    });
+  }
+
+  floatAway(c) {
+    if (c === this.target) {
+      this.target = null;
+      c.setTarget(false);
+      // the question is about to change: ignore taps meant for the old one
+      this.busy = true;
+      this.time.delayedCall(700, () => { this.busy = false; });
+    }
+    c.floatUp(() => {
+      if (this.finished) return;
+      Sound.bonk();
+      this.burst(c.x, c.y, 0x81d4fa);
+      this.addScore(PLANT_TYPES.bubbleTruffle.points);
+      if (c.info.boss && !c.hit()) {
+        c.resumeWalking();
+        c.wobbleHit();
+      } else {
+        c.knockout(() => Phaser.Utils.Array.Remove(this.creatures, c));
+      }
     });
   }
 
@@ -770,7 +876,7 @@ class GameScene extends Phaser.Scene {
     if (this.target && this.target.active && this.target.mode !== 'dying') return;
     let best = null;
     for (const c of this.creatures) {
-      if (c.mode === 'dying') continue;
+      if (c.mode === 'dying' || c.mode === 'floating') continue;
       if (!best || c.x < best.x) best = c;
     }
     this.target = best;
@@ -808,6 +914,7 @@ class GameScene extends Phaser.Scene {
     c.frozen = true;
     this.stats.correct++;
     this.wrongInARow = 0;
+    this.chargeTruffle();
     Sound.correct();
     floatText(this, c.signX(), c.y - 85, Phaser.Utils.Array.GetRandom(PRAISE), { size: 36, color: '#fff176' });
     this.earnCoins(ECONOMY.coinsPerCorrect, c.signX(), c.y - 20);
@@ -909,13 +1016,14 @@ class GameScene extends Phaser.Scene {
     this.updateSpawning(time);
 
     for (const c of this.creatures) {
-      if (c.mode === 'dying') continue;
+      if (c.mode === 'dying' || c.mode === 'floating') continue;
       c.updateSignSide();
       if (c.vines && !c.isTrapped(time)) c.untangle();
       if (c.blindfold && !c.isBlind(time)) c.seeAgain();
+      if (c.dancing && !c.isDancing(time)) c.stopDancing();
 
       const factor = this.speedFactor(c, time);
-      if (c.isHeld(time)) continue; // tied up by a vine, or can't see
+      if (c.isHeld(time)) continue; // tied up by a vine, can't see, or dancing
 
       if (c.mode === 'munching') {
         this.updateMunch(c, delta * factor, time);
@@ -966,6 +1074,7 @@ class GameScene extends Phaser.Scene {
     this.banner('Oh no!\nThey got in!');
     this.time.delayedCall(2200, () => this.scene.start('Lose', {
       round: this.roundIndex,
+      mode: this.mode,
       coins: this.roundStart.coins,
       plants: this.roundStart.plants,
       score: this.roundStart.score,     // where the score goes back to
@@ -978,7 +1087,7 @@ class GameScene extends Phaser.Scene {
 
   finishLevel() {
     this.finished = true;
-    Progress.clear(); // the next game starts from round 1
+    Progress.clear(this.mode); // the next game starts from round 1
     this.setPrompt('You did it!');
     Sound.fanfare();
     Speech.say('Hooray! You saved the garden!');
@@ -987,6 +1096,7 @@ class GameScene extends Phaser.Scene {
       coins: this.coins,
       score: this.score,
       runId: this.runId,
+      mode: this.mode,
       seconds: this.secondsPlayed(),
     }));
   }
